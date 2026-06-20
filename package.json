@@ -1,0 +1,57 @@
+{
+  "name": "ss-19-mayis-kent-konut-aidat-takip",
+  "version": "1.0.0",
+  "description": "S.S. 19 MAYIS KENT KONUT YAPI KOOPERATİFİ Aidat Takip Sistemi - Masaüstü uygulama",
+  "main": "./out/main/index.js",
+  "author": "Woontegra",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "@electron-toolkit/preload": "^3.0.1",
+    "@electron-toolkit/utils": "^3.0.0",
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^11.8.1",
+    "exceljs": "^4.4.0",
+    "pdfmake": "^0.3.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@electron-toolkit/tsconfig": "^1.0.1",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/pdfmake": "^0.3.3",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11"
+  },
+  "build": {
+    "appId": "com.kooperatif.19mayis.aidattakip",
+    "productName": "S.S. 19 MAYIS KENT KONUT YAPI KOOPERATİFİ Aidat Takip Sistemi",
+    "artifactName": "SS-19-Mayis-Kent-Konut-Yapi-Kooperatifi-Aidat-Takip-Sistemi-Setup-${version}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

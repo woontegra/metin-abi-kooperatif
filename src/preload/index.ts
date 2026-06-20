@@ -1,0 +1,358 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  ApiResult,
+  AccrualBulkPayload,
+  AccrualBulkResult,
+  AccrualListFilters,
+  AccrualListItem,
+  AccrualPreviewRow,
+  AccrualSummary,
+  AllocationPreviewRow,
+  DebtAllocationPreviewRow,
+  OpenDebtListFilters,
+  OpenDebtSummaryRow,
+  DashboardStats,
+  InterestPolicy,
+  InterestPreviewResult,
+  InterestRunDetail,
+  InterestRunListFilters,
+  InterestRunPayload,
+  InterestRunResult,
+  InterestRun,
+  LedgerEntry,
+  PartnerInterestEntry,
+  PartnerAccrualDebtOption,
+  HistoricalInterestPayload,
+  HistoricalInterestPreviewResult,
+  HistoricalInterestApplyResult,
+  CreateMissingHistoricalPoliciesPayload,
+  CreateMissingHistoricalPoliciesResult,
+  RangeInterestPayload,
+  RangeInterestPreviewResult,
+  RangeInterestApplyResult,
+  SaveRangeInterestPolicyResult,
+  Partner,
+  PartnerInput,
+  PartnerListFilters,
+  PartnerPaymentBalance,
+  PaymentCreatePayload,
+  PaymentCreateResult,
+  PaymentDetail,
+  PaymentListFilters,
+  PaymentListItem,
+  Settings,
+  AppSettingsAll,
+  GeneralSettingsPayload,
+  AccrualSettingsPayload,
+  DataInfo,
+  InterestPolicyInput,
+  YearlyInterestPolicyInput,
+  BulkYearPoliciesInput,
+  BulkYearPoliciesResult,
+  CreateYearPoliciesInput,
+  ActivePeriod,
+  UnpaidDebitRow,
+  BackupInfo,
+  BackupLog,
+  BackupCreateResult,
+  BackupValidateResult,
+  ReportType,
+  ReportFilters,
+  GeneralBalanceFilters,
+  GeneralBalanceReport,
+  DebtorPartnersFilters,
+  DebtorPartnersReport,
+  NonPayingFilters,
+  NonPayingReport,
+  AccrualReportFilters,
+  AccrualReportResult,
+  PaymentReportFilters,
+  PaymentReportResult,
+  InterestReportFilters,
+  InterestReportResult,
+  PartnerLedgerFilters,
+  PartnerLedgerReport,
+  PartnerDebtScheduleFilters,
+  PartnerDebtScheduleReport,
+  ReportExportResult,
+  DocumentPdfResult,
+  AuthUser,
+  InitialAdminPayload,
+  User,
+  UserCreatePayload,
+  UserUpdatePayload,
+  ChangePasswordPayload,
+  DemoDataStatus,
+  DemoDataResult,
+  ManualLedgerEntryPayload,
+  LedgerCanEditResult,
+  LedgerListFilters,
+  LedgerListItem,
+  InterestGroupDetail
+} from '../shared/types'
+
+const api = {
+  auth: {
+    hasUsers: (): Promise<ApiResult<boolean>> => ipcRenderer.invoke('auth:hasUsers'),
+    createInitialAdmin: (payload: InitialAdminPayload): Promise<ApiResult<AuthUser>> =>
+      ipcRenderer.invoke('auth:createInitialAdmin', payload),
+    login: (username: string, password: string): Promise<ApiResult<AuthUser>> =>
+      ipcRenderer.invoke('auth:login', username, password),
+    logout: (): Promise<ApiResult<void>> => ipcRenderer.invoke('auth:logout'),
+    getSession: (): Promise<ApiResult<AuthUser | null>> => ipcRenderer.invoke('auth:getSession')
+  },
+  users: {
+    list: (): Promise<ApiResult<User[]>> => ipcRenderer.invoke('users:list'),
+    create: (payload: UserCreatePayload): Promise<ApiResult<User>> =>
+      ipcRenderer.invoke('users:create', payload),
+    update: (id: number, payload: UserUpdatePayload): Promise<ApiResult<User>> =>
+      ipcRenderer.invoke('users:update', id, payload),
+    changePassword: (id: number, payload: ChangePasswordPayload): Promise<ApiResult<User>> =>
+      ipcRenderer.invoke('users:changePassword', id, payload),
+    setActive: (id: number, isActive: number): Promise<ApiResult<User>> =>
+      ipcRenderer.invoke('users:setActive', id, isActive)
+  },
+  demo: {
+    getStatus: (): Promise<ApiResult<DemoDataStatus>> => ipcRenderer.invoke('demo:getStatus'),
+    create: (): Promise<ApiResult<DemoDataResult>> => ipcRenderer.invoke('demo:create')
+  },
+  partners: {
+    list: (filters?: PartnerListFilters): Promise<ApiResult<Partner[]>> =>
+      ipcRenderer.invoke('partners:list', filters ?? {}),
+    get: (id: number): Promise<ApiResult<Partner>> => ipcRenderer.invoke('partners:get', id),
+    create: (input: PartnerInput): Promise<ApiResult<Partner>> =>
+      ipcRenderer.invoke('partners:create', input),
+    update: (id: number, input: PartnerInput): Promise<ApiResult<Partner>> =>
+      ipcRenderer.invoke('partners:update', id, input),
+    deactivate: (id: number): Promise<ApiResult<Partner>> =>
+      ipcRenderer.invoke('partners:deactivate', id),
+    nextNo: (): Promise<ApiResult<string>> => ipcRenderer.invoke('partners:nextNo')
+  },
+  ledger: {
+    listByPartner: (partnerId: number): Promise<ApiResult<LedgerEntry[]>> =>
+      ipcRenderer.invoke('ledger:listByPartner', partnerId),
+    interestByPartner: (partnerId: number): Promise<ApiResult<LedgerEntry[]>> =>
+      ipcRenderer.invoke('ledger:interestByPartner', partnerId),
+    listAll: (filters?: LedgerListFilters): Promise<ApiResult<LedgerListItem[]>> =>
+      ipcRenderer.invoke('ledger:listAll', filters ?? {}),
+    getInterestGroupDetail: (
+      relatedLedgerEntryId: number
+    ): Promise<ApiResult<InterestGroupDetail>> =>
+      ipcRenderer.invoke('ledger:getInterestGroupDetail', relatedLedgerEntryId),
+    createManual: (payload: ManualLedgerEntryPayload): Promise<ApiResult<LedgerEntry>> =>
+      ipcRenderer.invoke('ledger:createManual', payload),
+    updateManual: (
+      entryId: number,
+      payload: ManualLedgerEntryPayload
+    ): Promise<ApiResult<LedgerEntry>> =>
+      ipcRenderer.invoke('ledger:updateManual', entryId, payload),
+    deleteManual: (entryId: number, deletedReason?: string | null): Promise<ApiResult<void>> =>
+      ipcRenderer.invoke('ledger:deleteManual', entryId, deletedReason),
+    canEditEntry: (entryId: number): Promise<ApiResult<LedgerCanEditResult>> =>
+      ipcRenderer.invoke('ledger:canEditEntry', entryId),
+    listOpenPrincipalDebts: (
+      partnerId: number
+    ): Promise<
+      ApiResult<
+        Array<{
+          id: number
+          entry_type: string
+          period_year: number | null
+          period_month: number | null
+          description: string | null
+          debit: number
+        }>
+      >
+    > => ipcRenderer.invoke('ledger:listOpenPrincipalDebts', partnerId)
+  },
+  accruals: {
+    getSummary: (
+      periodYear: number,
+      periodMonth: number,
+      amount: number
+    ): Promise<ApiResult<AccrualSummary>> =>
+      ipcRenderer.invoke('accruals:getSummary', periodYear, periodMonth, amount),
+    preview: (
+      periodYear: number,
+      periodMonth: number,
+      amount: number
+    ): Promise<ApiResult<AccrualPreviewRow[]>> =>
+      ipcRenderer.invoke('accruals:preview', periodYear, periodMonth, amount),
+    createBulk: (payload: AccrualBulkPayload): Promise<ApiResult<AccrualBulkResult>> =>
+      ipcRenderer.invoke('accruals:createBulk', payload),
+    list: (filters?: AccrualListFilters): Promise<ApiResult<AccrualListItem[]>> =>
+      ipcRenderer.invoke('accruals:list', filters ?? {}),
+    countForPeriod: (periodYear: number, periodMonth: number): Promise<ApiResult<number>> =>
+      ipcRenderer.invoke('accruals:countForPeriod', periodYear, periodMonth)
+  },
+  payments: {
+    getPartnerBalance: (partnerId: number): Promise<ApiResult<PartnerPaymentBalance>> =>
+      ipcRenderer.invoke('payments:getPartnerBalance', partnerId),
+    getUnpaidDebits: (partnerId: number): Promise<ApiResult<UnpaidDebitRow[]>> =>
+      ipcRenderer.invoke('payments:getUnpaidDebits', partnerId),
+    previewAllocation: (
+      partnerId: number,
+      amount: number
+    ): Promise<ApiResult<DebtAllocationPreviewRow[]>> =>
+      ipcRenderer.invoke('payments:previewAllocation', partnerId, amount),
+    listOpenDebts: (
+      filters?: OpenDebtListFilters
+    ): Promise<ApiResult<OpenDebtSummaryRow[]>> =>
+      ipcRenderer.invoke('payments:listOpenDebts', filters ?? {}),
+    create: (payload: PaymentCreatePayload): Promise<ApiResult<PaymentCreateResult>> =>
+      ipcRenderer.invoke('payments:create', payload),
+    list: (filters?: PaymentListFilters): Promise<ApiResult<PaymentListItem[]>> =>
+      ipcRenderer.invoke('payments:list', filters ?? {}),
+    getDetail: (paymentId: number): Promise<ApiResult<PaymentDetail>> =>
+      ipcRenderer.invoke('payments:getDetail', paymentId),
+    listByPartner: (partnerId: number): Promise<ApiResult<PaymentListItem[]>> =>
+      ipcRenderer.invoke('payments:listByPartner', partnerId)
+  },
+  interest: {
+    getActivePolicy: (calculationDate: string): Promise<ApiResult<InterestPolicy | null>> =>
+      ipcRenderer.invoke('interest:getActivePolicy', calculationDate),
+    preview: (
+      periodYear: number,
+      periodMonth: number,
+      calculationDate: string
+    ): Promise<ApiResult<InterestPreviewResult>> =>
+      ipcRenderer.invoke('interest:preview', periodYear, periodMonth, calculationDate),
+    createRun: (payload: InterestRunPayload): Promise<ApiResult<InterestRunResult>> =>
+      ipcRenderer.invoke('interest:createRun', payload),
+    listRuns: (filters?: InterestRunListFilters): Promise<ApiResult<InterestRun[]>> =>
+      ipcRenderer.invoke('interest:listRuns', filters ?? {}),
+    getRunDetail: (runId: number): Promise<ApiResult<InterestRunDetail>> =>
+      ipcRenderer.invoke('interest:getRunDetail', runId),
+    listByPartner: (partnerId: number): Promise<ApiResult<PartnerInterestEntry[]>> =>
+      ipcRenderer.invoke('interest:listByPartner', partnerId),
+    countForPeriod: (periodYear: number, periodMonth: number): Promise<ApiResult<number>> =>
+      ipcRenderer.invoke('interest:countForPeriod', periodYear, periodMonth),
+    listPolicies: (): Promise<ApiResult<InterestPolicy[]>> =>
+      ipcRenderer.invoke('interest:listPolicies'),
+    listPartnerDebts: (partnerId: number): Promise<ApiResult<PartnerAccrualDebtOption[]>> =>
+      ipcRenderer.invoke('interest:listPartnerDebts', partnerId),
+    previewHistorical: (
+      payload: HistoricalInterestPayload
+    ): Promise<ApiResult<HistoricalInterestPreviewResult>> =>
+      ipcRenderer.invoke('interest:previewHistorical', payload),
+    applyHistorical: (
+      payload: HistoricalInterestPayload
+    ): Promise<ApiResult<HistoricalInterestApplyResult>> =>
+      ipcRenderer.invoke('interest:applyHistorical', payload),
+    createMissingPolicies: (
+      payload: CreateMissingHistoricalPoliciesPayload
+    ): Promise<ApiResult<CreateMissingHistoricalPoliciesResult>> =>
+      ipcRenderer.invoke('interest:createMissingPolicies', payload),
+    previewRange: (payload: RangeInterestPayload): Promise<ApiResult<RangeInterestPreviewResult>> =>
+      ipcRenderer.invoke('interest:previewRange', payload),
+    applyRange: (payload: RangeInterestPayload): Promise<ApiResult<RangeInterestApplyResult>> =>
+      ipcRenderer.invoke('interest:applyRange', payload),
+    saveRangePolicy: (
+      payload: RangeInterestPayload
+    ): Promise<ApiResult<SaveRangeInterestPolicyResult>> =>
+      ipcRenderer.invoke('interest:saveRangePolicy', payload)
+  },
+  settings: {
+    get: (): Promise<ApiResult<Settings>> => ipcRenderer.invoke('settings:get'),
+    getAll: (): Promise<ApiResult<AppSettingsAll>> => ipcRenderer.invoke('settings:getAll'),
+    updateGeneral: (payload: GeneralSettingsPayload): Promise<ApiResult<AppSettingsAll>> =>
+      ipcRenderer.invoke('settings:updateGeneral', payload),
+    updateAccrualSettings: (payload: AccrualSettingsPayload): Promise<ApiResult<AppSettingsAll>> =>
+      ipcRenderer.invoke('settings:updateAccrualSettings', payload),
+    getDataInfo: (): Promise<ApiResult<DataInfo>> => ipcRenderer.invoke('settings:getDataInfo'),
+    getActivePeriod: (): Promise<ApiResult<ActivePeriod>> =>
+      ipcRenderer.invoke('settings:getActivePeriod'),
+    update: (partial: Partial<Settings>): Promise<ApiResult<Settings>> =>
+      ipcRenderer.invoke('settings:update', partial)
+  },
+  interestPolicies: {
+    list: (): Promise<ApiResult<InterestPolicy[]>> =>
+      ipcRenderer.invoke('interestPolicies:list'),
+    create: (payload: InterestPolicyInput): Promise<ApiResult<InterestPolicy>> =>
+      ipcRenderer.invoke('interestPolicies:create', payload),
+    update: (id: number, payload: InterestPolicyInput): Promise<ApiResult<InterestPolicy>> =>
+      ipcRenderer.invoke('interestPolicies:update', id, payload),
+    setActive: (id: number, isActive: number): Promise<ApiResult<InterestPolicy>> =>
+      ipcRenderer.invoke('interestPolicies:setActive', id, isActive),
+    delete: (id: number): Promise<ApiResult<void>> =>
+      ipcRenderer.invoke('interestPolicies:delete', id),
+    createYearly: (payload: YearlyInterestPolicyInput): Promise<ApiResult<InterestPolicy>> =>
+      ipcRenderer.invoke('interestPolicies:createYearly', payload),
+    createBulkYears: (payload: BulkYearPoliciesInput): Promise<ApiResult<BulkYearPoliciesResult>> =>
+      ipcRenderer.invoke('interestPolicies:createBulkYears', payload),
+    createForYears: (payload: CreateYearPoliciesInput): Promise<ApiResult<BulkYearPoliciesResult>> =>
+      ipcRenderer.invoke('interestPolicies:createForYears', payload)
+  },
+  dashboard: {
+    stats: (): Promise<ApiResult<DashboardStats>> => ipcRenderer.invoke('dashboard:stats')
+  },
+  backup: {
+    getInfo: (): Promise<ApiResult<BackupInfo>> => ipcRenderer.invoke('backup:getInfo'),
+    createBackup: (targetFolder?: string): Promise<ApiResult<BackupCreateResult>> =>
+      ipcRenderer.invoke('backup:createBackup', targetFolder),
+    validateBackupFile: (filePath: string): Promise<ApiResult<BackupValidateResult>> =>
+      ipcRenderer.invoke('backup:validateBackupFile', filePath),
+    selectBackupFile: (): Promise<ApiResult<BackupValidateResult>> =>
+      ipcRenderer.invoke('backup:selectBackupFile'),
+    restoreBackup: (filePath: string): Promise<ApiResult<void>> =>
+      ipcRenderer.invoke('backup:restoreBackup', filePath),
+    listLogs: (): Promise<ApiResult<BackupLog[]>> => ipcRenderer.invoke('backup:listLogs')
+  },
+  reports: {
+    generalBalance: (filters: GeneralBalanceFilters): Promise<ApiResult<GeneralBalanceReport>> =>
+      ipcRenderer.invoke('reports:generalBalance', filters),
+    debtorPartners: (filters: DebtorPartnersFilters): Promise<ApiResult<DebtorPartnersReport>> =>
+      ipcRenderer.invoke('reports:debtorPartners', filters),
+    nonPayingPartners: (filters: NonPayingFilters): Promise<ApiResult<NonPayingReport>> =>
+      ipcRenderer.invoke('reports:nonPayingPartners', filters),
+    accrualReport: (filters: AccrualReportFilters): Promise<ApiResult<AccrualReportResult>> =>
+      ipcRenderer.invoke('reports:accrualReport', filters),
+    paymentReport: (filters: PaymentReportFilters): Promise<ApiResult<PaymentReportResult>> =>
+      ipcRenderer.invoke('reports:paymentReport', filters),
+    interestReport: (filters: InterestReportFilters): Promise<ApiResult<InterestReportResult>> =>
+      ipcRenderer.invoke('reports:interestReport', filters),
+    partnerLedger: (filters: PartnerLedgerFilters): Promise<ApiResult<PartnerLedgerReport>> =>
+      ipcRenderer.invoke('reports:partnerLedger', filters),
+    partnerDebtSchedule: (
+      filters: PartnerDebtScheduleFilters
+    ): Promise<ApiResult<PartnerDebtScheduleReport>> =>
+      ipcRenderer.invoke('reports:partnerDebtSchedule', filters),
+    exportPartnerDebtScheduleExcel: (
+      filters: PartnerDebtScheduleFilters
+    ): Promise<ApiResult<ReportExportResult>> =>
+      ipcRenderer.invoke('reports:exportPartnerDebtScheduleExcel', filters),
+    exportExcel: (
+      reportType: ReportType,
+      filters: ReportFilters
+    ): Promise<ApiResult<ReportExportResult>> =>
+      ipcRenderer.invoke('reports:exportExcel', reportType, filters)
+  },
+  documents: {
+    createPaymentReceipt: (paymentId: number): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:createPaymentReceipt', paymentId),
+    printPaymentReceipt: (paymentId: number): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:printPaymentReceipt', paymentId),
+    savePaymentReceipt: (paymentId: number): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:savePaymentReceipt', paymentId),
+    createPartnerLedgerPdf: (
+      filters: PartnerLedgerFilters
+    ): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:createPartnerLedgerPdf', filters),
+    savePartnerLedgerPdf: (
+      filters: PartnerLedgerFilters
+    ): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:savePartnerLedgerPdf', filters),
+    savePartnerDebtSchedulePdf: (
+      filters: PartnerDebtScheduleFilters
+    ): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:savePartnerDebtSchedulePdf', filters),
+    printPartnerDebtSchedule: (
+      filters: PartnerDebtScheduleFilters
+    ): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:printPartnerDebtSchedule', filters)
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)
+
+export type AppApi = typeof api
