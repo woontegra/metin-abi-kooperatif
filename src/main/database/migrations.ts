@@ -198,6 +198,7 @@ export function runMigrations(db: Database.Database): void {
   migrateBrandingDefaults(db)
   migrateExpenseAndWarningTypes(db)
   migratePaymentAllocationColumns(db)
+  migrateInterestUniqueIndexExcludeDeleted(db)
   repairInterestDescriptions(db)
 }
 
@@ -474,6 +475,17 @@ function migratePaymentAllocationColumns(db: Database.Database): void {
       ELSE 'PRINCIPAL'
     END
     WHERE allocation_type IS NULL
+  `)
+}
+
+function migrateInterestUniqueIndexExcludeDeleted(db: Database.Database): void {
+  db.exec(`
+    DROP INDEX IF EXISTS idx_ledger_interest_unique;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_interest_unique
+      ON ledger_entries(related_ledger_entry_id, period_year, period_month)
+      WHERE entry_type = 'Gecikme Faizi'
+        AND related_ledger_entry_id IS NOT NULL
+        AND COALESCE(is_deleted, 0) = 0;
   `)
 }
 

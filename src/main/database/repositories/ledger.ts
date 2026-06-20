@@ -1,12 +1,15 @@
 import { getDatabase } from '../index'
-import { LEDGER_ACTIVE } from '../ledgerSql'
+import { LEDGER_ACTIVE, LEDGER_ACTIVE_BARE } from '../ledgerSql'
 import { requireSession } from './auth'
+import { autoApplyHistoricalInterestForEntry } from './interest'
 import type {
   LedgerCanEditResult,
   LedgerEntry,
   LedgerListFilters,
   LedgerListItem,
   InterestGroupDetail,
+  ManualLedgerCreateResult,
+  ManualLedgerDeleteResult,
   ManualLedgerEntryPayload,
   ManualLedgerEntryType
 } from '../../../shared/types'
@@ -32,6 +35,8 @@ const AIDAT_DEBT_TYPES: Array<ManualLedgerEntryType | 'Aidat Borcu'> = [
   'Geçmiş Aidat Borcu',
   'Aidat Borcu'
 ]
+
+const DELETABLE_MANUAL_DEBT_TYPES = new Set<string>(['Geçmiş Aidat Borcu', 'Aidat Borcu'])
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100
@@ -179,7 +184,76 @@ function countRelatedInterest(entryId: number): number {
   return row.count
 }
 
+function countPaymentAllocationsForDebtTree(debtEntryId: number): number {
+  const db = getDatabase()
+  const row = db
+    .prepare(
+      `
+      SELECT COUNT(*) AS count
+      FROM payment_allocations pa
+      INNER JOIN payments pay ON pay.id = pa.payment_id
+      INNER JOIN ledger_entries le ON le.id = pa.debit_ledger_entry_id
+      WHERE COALESCE(pay.is_cancelled, 0) = 0
+        AND COALESCE(le.is_deleted, 0) = 0
+        AND (
+          le.id = ?
+          OR (
+            le.entry_type = 'Gecikme Faizi'
+            AND le.related_ledger_entry_id = ?
+          )
+        )
+    `
+    )
+    .get(debtEntryId, debtEntryId) as { count: number }
+  return row.count
+}
+
+export function getManualDebtDeletePermission(entryId: number): LedgerCanEditResult {
+  const entry = getLedgerEntryById(entryId)
+
+  if (!entry || entry.is_deleted === 1) {
+    return { can_edit: false, can_delete: false, is_manual: false, message: 'Kayıt bulunamadı' }
+  }
+
+  const isManual = entry.source_type === 'manual'
+  if (!isManual) {
+    return { can_edit: false, can_delete: false, is_manual: false, message: 'Sistem kaydı' }
+  }
+
+  const isDeletableDebt = DELETABLE_MANUAL_DEBT_TYPES.has(entry.entry_type)
+  if (!isDeletableDebt) {
+    return {
+      can_edit: true,
+      can_delete: false,
+      is_manual: true,
+      message: 'Bu kayıt türü silinemez'
+    }
+  }
+
+  if (countPaymentAllocationsForDebtTree(entryId) > 0) {
+    return {
+      can_edit: true,
+      can_delete: false,
+      is_manual: true,
+      message:
+        'Bu borca ödeme işlendiği için silinemez. Önce ilgili ödemeyi silmeniz gerekir.'
+    }
+  }
+
+  return {
+    can_edit: true,
+    can_delete: true,
+    is_manual: true,
+    message: null
+  }
+}
+
 export function canEditEntry(entryId: number): LedgerCanEditResult {
+  const deletePermission = getManualDebtDeletePermission(entryId)
+  if (!deletePermission.is_manual && deletePermission.message === 'Kayıt bulunamadı') {
+    return deletePermission
+  }
+
   const db = getDatabase()
   const entry = db.prepare('SELECT * FROM ledger_entries WHERE id = ?').get(entryId) as
     | LedgerEntry
@@ -193,24 +267,11 @@ export function canEditEntry(entryId: number): LedgerCanEditResult {
     return { can_edit: false, can_delete: false, is_manual: false, message: 'Sistem kaydı' }
   }
 
-  const allocationCount = countPaymentAllocations(entryId)
-  const interestCount = countRelatedInterest(entryId)
-  const blockers: string[] = []
-
-  if (allocationCount > 0) {
-    blockers.push('ödeme tahsisi var')
-  }
-  if (interestCount > 0) {
-    blockers.push('faiz kaydı var')
-  }
-
-  const canDelete = blockers.length === 0
-
   return {
     can_edit: true,
-    can_delete: canDelete,
+    can_delete: deletePermission.can_delete,
     is_manual: true,
-    message: canDelete ? null : `Silinemez: ${blockers.join(', ')}`
+    message: deletePermission.can_delete ? null : deletePermission.message
   }
 }
 
@@ -267,7 +328,7 @@ export function getPartnerBalance(partnerId: number): number {
   return row.balance
 }
 
-export function createManualEntry(payload: ManualLedgerEntryPayload): LedgerEntry {
+export function createManualEntry(payload: ManualLedgerEntryPayload): ManualLedgerCreateResult {
   requireSession()
 
   const db = getDatabase()
@@ -307,7 +368,16 @@ export function createManualEntry(payload: ManualLedgerEntryPayload): LedgerEntr
 
   const entry = getLedgerEntryById(Number(result.lastInsertRowid))
   if (!entry) throw new Error('Cari hareket kaydedilemedi')
-  return entry
+
+  const interestResult = autoApplyHistoricalInterestForEntry(entry.id, entry.partner_id)
+  const message =
+    interestResult.message || 'Hareket kaydedildi.'
+
+  return {
+    entry,
+    message,
+    interest_applied: interestResult.applied
+  }
 }
 
 export function updateManualEntry(
@@ -379,34 +449,66 @@ export function updateManualEntry(
   return entry
 }
 
-export function deleteManualEntry(entryId: number, deletedReason?: string | null): void {
+export function deleteManualEntry(
+  entryId: number,
+  deletedReason?: string | null
+): ManualLedgerDeleteResult {
   requireSession()
 
-  const permissions = canEditEntry(entryId)
-  if (!permissions.can_delete) {
-    throw new Error(permissions.message ?? 'Bu kayıt silinemez')
+  const permission = getManualDebtDeletePermission(entryId)
+  if (!permission.can_delete) {
+    throw new Error(permission.message ?? 'Bu kayıt silinemez')
   }
 
   const db = getDatabase()
-  const result = db
+  const reason = deletedReason?.trim() || 'Manuel borç silindi'
+
+  const interestCountRow = db
     .prepare(
       `
-      UPDATE ledger_entries SET
-        is_deleted = 1,
-        deleted_at = datetime('now', 'localtime'),
-        deleted_reason = @deleted_reason
-      WHERE id = @id
-        AND source_type = 'manual'
+      SELECT COUNT(*) AS count
+      FROM ledger_entries
+      WHERE entry_type = 'Gecikme Faizi'
+        AND related_ledger_entry_id = ?
         AND COALESCE(is_deleted, 0) = 0
     `
     )
-    .run({
-      id: entryId,
-      deleted_reason: deletedReason?.trim() || null
-    })
+    .get(entryId) as { count: number }
 
-  if (result.changes === 0) {
+  const deletedCount = db.transaction(() => {
+    const softDeleteInterest = db.prepare(`
+      UPDATE ledger_entries SET
+        is_deleted = 1,
+        deleted_at = datetime('now', 'localtime'),
+        deleted_reason = @reason
+      WHERE entry_type = 'Gecikme Faizi'
+        AND related_ledger_entry_id = @id
+        AND COALESCE(is_deleted, 0) = 0
+    `)
+
+    const softDeletePrincipal = db.prepare(`
+      UPDATE ledger_entries SET
+        is_deleted = 1,
+        deleted_at = datetime('now', 'localtime'),
+        deleted_reason = @reason
+      WHERE id = @id
+        AND source_type = 'manual'
+        AND COALESCE(is_deleted, 0) = 0
+    `)
+
+    softDeleteInterest.run({ id: entryId, reason })
+    const principalResult = softDeletePrincipal.run({ id: entryId, reason })
+    return principalResult.changes
+  })()
+
+  if (deletedCount === 0) {
     throw new Error('Cari hareket silinemedi')
+  }
+
+  return {
+    deleted_entry_id: entryId,
+    deleted_interest_count: interestCountRow.count,
+    message: 'Borç kaydı ve bağlı faizleri silindi.'
   }
 }
 
@@ -476,7 +578,7 @@ export function getInterestGroupDetail(relatedLedgerEntryId: number): InterestGr
   const db = getDatabase()
 
   const parent = db
-    .prepare(`SELECT * FROM ledger_entries WHERE id = ? AND ${LEDGER_ACTIVE}`)
+    .prepare(`SELECT * FROM ledger_entries WHERE id = ? AND ${LEDGER_ACTIVE_BARE}`)
     .get(relatedLedgerEntryId) as LedgerEntry | undefined
 
   const interestEntries = db
@@ -486,7 +588,7 @@ export function getInterestGroupDetail(relatedLedgerEntryId: number): InterestGr
       FROM ledger_entries
       WHERE entry_type = 'Gecikme Faizi'
         AND related_ledger_entry_id = ?
-        AND ${LEDGER_ACTIVE}
+        AND ${LEDGER_ACTIVE_BARE}
       ORDER BY period_year ASC, period_month ASC, id ASC
     `
     )

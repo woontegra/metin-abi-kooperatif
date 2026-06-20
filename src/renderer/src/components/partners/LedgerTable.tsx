@@ -16,8 +16,7 @@ interface LedgerTableProps {
   compact?: boolean
   showActions?: boolean
   onEdit?: (entry: LedgerEntry) => void
-  onDeleted?: () => void
-  onCalculateInterest?: (entry: LedgerEntry) => void
+  onDeleted?: (message?: string) => void
   onGroupedInterestDetail?: (group: GroupedInterestDisplayRow) => void
 }
 
@@ -31,7 +30,6 @@ export default function LedgerTable({
   showActions = false,
   onEdit,
   onDeleted,
-  onCalculateInterest,
   onGroupedInterestDetail
 }: LedgerTableProps): JSX.Element {
   if (displayRows.length === 0) {
@@ -133,7 +131,6 @@ export default function LedgerTable({
                       entry={entry}
                       onEdit={onEdit ?? (() => undefined)}
                       onDeleted={onDeleted}
-                      onCalculateInterest={onCalculateInterest}
                     />
                   </td>
                 )}

@@ -89,7 +89,7 @@ export default function OpenDebtListTable({
                       Düzenle
                     </button>
                   )}
-                  {onDelete && (
+                  {onDelete && row.can_delete && (
                     <button
                       type="button"
                       className="btn btn-xs btn-danger"

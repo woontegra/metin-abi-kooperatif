@@ -8,8 +8,6 @@ import type {
   Partner,
   PaymentCreateResult
 } from '../../../shared/types'
-import HistoricalInterestModal from '../../components/interest/HistoricalInterestModal'
-import PastDueInterestPrompt from '../../components/interest/PastDueInterestPrompt'
 import GroupedInterestDetailModal from '../../components/ledger/GroupedInterestDetailModal'
 import ManualEntryEditModal from '../../components/ledger/ManualEntryEditModal'
 import ManualEntryForm from '../../components/ledger/ManualEntryForm'
@@ -35,11 +33,6 @@ export default function LedgerPage(): JSX.Element {
   const [initialPartnerId, setInitialPartnerId] = useState<number | undefined>()
   const [editEntry, setEditEntry] = useState<LedgerEntry | null>(null)
   const [receiptPromptId, setReceiptPromptId] = useState<number | null>(null)
-  const [pastDueEntry, setPastDueEntry] = useState<LedgerEntry | null>(null)
-  const [interestTarget, setInterestTarget] = useState<{
-    partnerId: number
-    ledgerEntryId: number
-  } | null>(null)
   const [groupedInterestTarget, setGroupedInterestTarget] =
     useState<GroupedInterestDisplayRow | null>(null)
 
@@ -87,8 +80,9 @@ export default function LedgerPage(): JSX.Element {
     window.api.dashboard.stats()
   }
 
-  const handleSaved = (): void => {
-    setSuccess('İşlem başarıyla tamamlandı.')
+  const handleSaved = (message?: string, savedPartnerId?: number): void => {
+    if (savedPartnerId) setInitialPartnerId(savedPartnerId)
+    setSuccess(message ?? 'İşlem başarıyla tamamlandı.')
     refresh()
   }
 
@@ -98,13 +92,8 @@ export default function LedgerPage(): JSX.Element {
     setReceiptPromptId(result.payment_id)
   }
 
-  const handleInterestApplied = (): void => {
-    setSuccess('Geçmiş dönem faizleri işlendi.')
-    refresh()
-  }
-
-  const handleDeleted = (): void => {
-    setSuccess('Kayıt silindi.')
+  const handleDeleted = (message?: string): void => {
+    setSuccess(message ?? 'Borç kaydı ve bağlı faizleri silindi.')
     refresh()
   }
 
@@ -142,9 +131,16 @@ export default function LedgerPage(): JSX.Element {
   }
 
   const deleteRow = async (row: OpenDebtSummaryRow): Promise<void> => {
-    if (!confirm('Bu borç kaydını silmek istediğinize emin misiniz?')) return
+    if (
+      !confirm(
+        'Bu borç kaydı ve bu borca bağlı işlemiş faiz kayıtları silinecek. Devam etmek istiyor musunuz?'
+      )
+    ) {
+      return
+    }
+
     const res = await window.api.ledger.deleteManual(row.debt_ledger_entry_id)
-    if (res.success) handleDeleted()
+    if (res.success) handleDeleted(res.data?.message)
     else alert(res.error ?? 'Silinemedi')
   }
 
@@ -162,7 +158,6 @@ export default function LedgerPage(): JSX.Element {
           initialPartnerId={initialPartnerId}
           onSaved={handleSaved}
           onPaymentSaved={handlePaymentSaved}
-          onPastDueSaved={(entry) => setPastDueEntry(entry)}
         />
       </DataPanel>
 
@@ -218,33 +213,7 @@ export default function LedgerPage(): JSX.Element {
           partners={partners.filter((p) => p.id === editEntry.partner_id)}
           entry={editEntry}
           onClose={() => setEditEntry(null)}
-          onSaved={handleSaved}
-        />
-      )}
-
-      {pastDueEntry && (
-        <PastDueInterestPrompt
-          onLater={() => {
-            setPastDueEntry(null)
-            handleSaved()
-          }}
-          onCalculate={() => {
-            setInterestTarget({
-              partnerId: pastDueEntry.partner_id,
-              ledgerEntryId: pastDueEntry.id
-            })
-            setPastDueEntry(null)
-            handleSaved()
-          }}
-        />
-      )}
-
-      {interestTarget && (
-        <HistoricalInterestModal
-          partnerId={interestTarget.partnerId}
-          ledgerEntryId={interestTarget.ledgerEntryId}
-          onClose={() => setInterestTarget(null)}
-          onApplied={handleInterestApplied}
+          onSaved={() => handleSaved('Cari hareket güncellendi.')}
         />
       )}
 

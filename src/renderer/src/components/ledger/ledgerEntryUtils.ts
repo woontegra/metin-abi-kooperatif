@@ -6,6 +6,14 @@ export function isManualLedgerEntry(
   return entry.source_type === 'manual'
 }
 
+const DELETABLE_MANUAL_DEBT_TYPES = new Set<string>(['Geçmiş Aidat Borcu', 'Aidat Borcu'])
+
+export function isDeletableManualDebt(
+  entry: Pick<LedgerEntry | LedgerListItem, 'source_type' | 'entry_type'>
+): boolean {
+  return isManualLedgerEntry(entry) && DELETABLE_MANUAL_DEBT_TYPES.has(entry.entry_type)
+}
+
 export function isInterestEligibleDebt(
   entry: Pick<LedgerEntry | LedgerListItem, 'entry_type' | 'debit' | 'is_interest_eligible'>
 ): boolean {

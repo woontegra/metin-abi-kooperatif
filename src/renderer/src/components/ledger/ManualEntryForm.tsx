@@ -65,9 +65,8 @@ interface ManualEntryFormProps {
   initialPartnerId?: number
   lockPartner?: boolean
   editEntry?: LedgerEntry | null
-  onSaved?: () => void
+  onSaved?: (message?: string, partnerId?: number) => void
   onPaymentSaved?: (result: PaymentCreateResult) => void
-  onPastDueSaved?: (entry: LedgerEntry) => void
   onCancel?: () => void
   showCancel?: boolean
 }
@@ -79,7 +78,6 @@ export default function ManualEntryForm({
   editEntry = null,
   onSaved,
   onPaymentSaved,
-  onPastDueSaved,
   onCancel,
   showCancel = false
 }: ManualEntryFormProps): JSX.Element {
@@ -274,13 +272,14 @@ export default function ManualEntryForm({
       setSubmitting(false)
 
       if (res.success && res.data) {
-        setMessage(res.data.message)
+        if (!onPaymentSaved) {
+          setMessage(res.data.message)
+        }
         setCredit('')
         setReceiptNo('')
         setDescription('')
         setAllocationPreview([])
         onPaymentSaved?.(res.data)
-        onSaved?.()
       } else {
         setError(res.error ?? 'Ödeme kaydedilemedi')
       }
@@ -362,8 +361,15 @@ export default function ManualEntryForm({
 
     setSubmitting(false)
 
-    if (res.success) {
-      setMessage(isEdit ? 'Cari hareket güncellendi.' : 'Cari hareket kaydedildi.')
+    if (res.success && res.data) {
+      const successMessage = isEdit
+        ? 'Cari hareket güncellendi.'
+        : res.data.message || 'Hareket kaydedildi.'
+      if (!onSaved) {
+        setMessage(successMessage)
+      } else {
+        setMessage('')
+      }
       if (!isEdit) {
         setDebit('')
         setCredit('')
@@ -371,11 +377,7 @@ export default function ManualEntryForm({
         setRelatedDebtId('')
         if (!isAidatDebtType) setDueDate('')
       }
-      if (!isEdit && entryType === 'Geçmiş Aidat Borcu' && res.data && onPastDueSaved) {
-        onPastDueSaved(res.data)
-      } else {
-        onSaved?.()
-      }
+      onSaved?.(successMessage, Number(partnerId) || undefined)
     } else {
       setError(res.error ?? (isEdit ? 'Kayıt güncellenemedi' : 'Kayıt oluşturulamadı'))
     }

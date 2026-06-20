@@ -9,7 +9,12 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "postinstall": "electron-builder install-app-deps"
+    "postinstall": "electron-builder install-app-deps",
+    "test:interest": "node scripts/run-with-electron-node.mjs scripts/test-interest-fix.ts",
+    "test:auto-interest": "node scripts/run-with-electron-node.mjs scripts/test-auto-interest-on-save.ts",
+    "test:delete-manual": "node scripts/run-with-electron-node.mjs scripts/test-delete-manual-entry.ts",
+    "test:open-debts-list": "node scripts/run-with-electron-node.mjs scripts/test-open-debts-list.ts",
+    "audit:interest": "node scripts/run-with-electron-node.mjs scripts/audit-interest-links.ts"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.1",
@@ -33,6 +38,7 @@
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
+    "tsx": "^4.22.4",
     "typescript": "^5.7.2",
     "vite": "^5.4.11"
   },

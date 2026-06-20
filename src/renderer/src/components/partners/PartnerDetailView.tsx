@@ -246,13 +246,10 @@ export default function PartnerDetailView({
               emptyMessage="Henüz cari hareket kaydı bulunmuyor."
               showActions
               onEdit={(entry) => setEditEntry(entry)}
-              onDeleted={() => {
-                setSuccess('Cari hareket silindi.')
+              onDeleted={(message) => {
+                setSuccess(message ?? 'Borç kaydı ve bağlı faizleri silindi.')
                 reload()
               }}
-              onCalculateInterest={(entry) =>
-                setInterestTarget({ partnerId: entry.partner_id, ledgerEntryId: entry.id })
-              }
               onGroupedInterestDetail={setGroupedInterestTarget}
             />
           </>
@@ -286,8 +283,9 @@ export default function PartnerDetailView({
           partners={[partner]}
           partnerId={partner.id}
           onClose={() => setShowManualModal(false)}
-          onSaved={() => {
-            setSuccess('Cari hareket kaydedildi.')
+          onSaved={(message) => {
+            setShowManualModal(false)
+            setSuccess(message ?? 'Cari hareket kaydedildi.')
             reload()
           }}
           onPaymentSaved={(result) => {
@@ -295,10 +293,6 @@ export default function PartnerDetailView({
             setSuccess(result.message)
             reload()
             setReceiptPromptId(result.payment_id)
-          }}
-          onPastDueSaved={(entry) => {
-            setShowManualModal(false)
-            setPastDueEntry(entry)
           }}
         />
       )}

@@ -1,13 +1,12 @@
-import type { LedgerEntry, Partner, PaymentCreateResult } from '../../../../shared/types'
+import type { Partner, PaymentCreateResult } from '../../../../shared/types'
 import ManualEntryForm from './ManualEntryForm'
 
 interface ManualEntryModalProps {
   partners: Partner[]
   partnerId: number
   onClose: () => void
-  onSaved: () => void
+  onSaved: (message?: string) => void
   onPaymentSaved?: (result: PaymentCreateResult) => void
-  onPastDueSaved?: (entry: LedgerEntry) => void
 }
 
 export default function ManualEntryModal({
@@ -15,8 +14,7 @@ export default function ManualEntryModal({
   partnerId,
   onClose,
   onSaved,
-  onPaymentSaved,
-  onPastDueSaved
+  onPaymentSaved
 }: ManualEntryModalProps): JSX.Element {
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -34,16 +32,13 @@ export default function ManualEntryModal({
             lockPartner
             showCancel
             onCancel={onClose}
-            onSaved={() => {
-              onSaved()
+            onSaved={(message) => {
+              onSaved(message)
               onClose()
             }}
             onPaymentSaved={(result) => {
               onPaymentSaved?.(result)
               onClose()
-            }}
-            onPastDueSaved={(entry) => {
-              onPastDueSaved?.(entry)
             }}
           />
         </div>

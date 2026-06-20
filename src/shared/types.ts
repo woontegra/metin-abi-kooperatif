@@ -575,6 +575,60 @@ export interface PartnerInterestEntry extends LedgerEntry {
   accrual_period_month?: number | null
 }
 
+export interface InterestLinkAuditItem {
+  interest_id: number
+  partner_id: number
+  partner_no: string
+  interest_period_year: number | null
+  interest_period_month: number | null
+  related_ledger_entry_id: number | null
+  linked_parent_period: string | null
+  description: string | null
+  issue: string
+  suggested_parent_id: number | null
+  suggested_parent_period: string | null
+}
+
+export interface InterestLinkAuditResult {
+  partner_id: number | null
+  total_interest_count: number
+  eligible_debt_count: number
+  wrong_link_count: number
+  suspicious_cluster: boolean
+  cluster_note: string | null
+  items: InterestLinkAuditItem[]
+  summary: string
+}
+
+export interface InterestLinkRepairResult {
+  repaired_link_count: number
+  repaired_description_count: number
+  skipped_count: number
+  skipped: Array<{ interest_id: number; reason: string }>
+}
+
+export interface PartnerInterestCleanupPayload {
+  partner_id: number
+  confirm_partner_no: string
+  reason: string
+  dry_run?: boolean
+  reapply?: {
+    start_date: string
+    end_date: string
+    monthly_rate?: number
+  }
+}
+
+export interface PartnerInterestCleanupResult {
+  dry_run: boolean
+  deleted_count: number
+  blocked_interest_ids: number[]
+  audit_before: InterestLinkAuditResult
+  audit_after: InterestLinkAuditResult | null
+  reapply_message: string | null
+  message: string
+}
+
 export interface LedgerEntry {
   id: number
   partner_id: number
@@ -620,6 +674,18 @@ export interface ManualLedgerEntryPayload {
   related_ledger_entry_id?: number | null
 }
 
+export interface ManualLedgerCreateResult {
+  entry: LedgerEntry
+  message: string
+  interest_applied: boolean
+}
+
+export interface ManualLedgerDeleteResult {
+  deleted_entry_id: number
+  deleted_interest_count: number
+  message: string
+}
+
 export interface OpenDebtSummaryRow {
   debt_ledger_entry_id: number
   partner_id: number
@@ -637,6 +703,7 @@ export interface OpenDebtSummaryRow {
   total_debt: number
   paid_amount: number
   remaining_debt: number
+  can_delete: boolean
 }
 
 export interface OpenDebtListFilters {

@@ -31,6 +31,10 @@ import type {
   RangeInterestPreviewResult,
   RangeInterestApplyResult,
   SaveRangeInterestPolicyResult,
+  InterestLinkAuditResult,
+  InterestLinkRepairResult,
+  PartnerInterestCleanupPayload,
+  PartnerInterestCleanupResult,
   Partner,
   PartnerInput,
   PartnerListFilters,
@@ -85,6 +89,8 @@ import type {
   DemoDataStatus,
   DemoDataResult,
   ManualLedgerEntryPayload,
+  ManualLedgerCreateResult,
+  ManualLedgerDeleteResult,
   LedgerCanEditResult,
   LedgerListFilters,
   LedgerListItem,
@@ -139,14 +145,17 @@ const api = {
       relatedLedgerEntryId: number
     ): Promise<ApiResult<InterestGroupDetail>> =>
       ipcRenderer.invoke('ledger:getInterestGroupDetail', relatedLedgerEntryId),
-    createManual: (payload: ManualLedgerEntryPayload): Promise<ApiResult<LedgerEntry>> =>
+    createManual: (payload: ManualLedgerEntryPayload): Promise<ApiResult<ManualLedgerCreateResult>> =>
       ipcRenderer.invoke('ledger:createManual', payload),
     updateManual: (
       entryId: number,
       payload: ManualLedgerEntryPayload
     ): Promise<ApiResult<LedgerEntry>> =>
       ipcRenderer.invoke('ledger:updateManual', entryId, payload),
-    deleteManual: (entryId: number, deletedReason?: string | null): Promise<ApiResult<void>> =>
+    deleteManual: (
+      entryId: number,
+      deletedReason?: string | null
+    ): Promise<ApiResult<ManualLedgerDeleteResult>> =>
       ipcRenderer.invoke('ledger:deleteManual', entryId, deletedReason),
     canEditEntry: (entryId: number): Promise<ApiResult<LedgerCanEditResult>> =>
       ipcRenderer.invoke('ledger:canEditEntry', entryId),
@@ -250,7 +259,15 @@ const api = {
     saveRangePolicy: (
       payload: RangeInterestPayload
     ): Promise<ApiResult<SaveRangeInterestPolicyResult>> =>
-      ipcRenderer.invoke('interest:saveRangePolicy', payload)
+      ipcRenderer.invoke('interest:saveRangePolicy', payload),
+    auditPartnerLinks: (partnerId: number): Promise<ApiResult<InterestLinkAuditResult>> =>
+      ipcRenderer.invoke('interest:auditPartnerLinks', partnerId),
+    repairPartnerLinks: (partnerId?: number): Promise<ApiResult<InterestLinkRepairResult>> =>
+      ipcRenderer.invoke('interest:repairPartnerLinks', partnerId),
+    cleanupPartnerForRetest: (
+      payload: PartnerInterestCleanupPayload
+    ): Promise<ApiResult<PartnerInterestCleanupResult>> =>
+      ipcRenderer.invoke('interest:cleanupPartnerForRetest', payload)
   },
   settings: {
     get: (): Promise<ApiResult<Settings>> => ipcRenderer.invoke('settings:get'),

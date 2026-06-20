@@ -1,5 +1,6 @@
 import { getDatabase } from '../index'
-import { INTEREST_ELIGIBLE_DEBT_SQL, LEDGER_ACTIVE } from '../ledgerSql'
+import { INTEREST_ELIGIBLE_DEBT_SQL, LEDGER_ACTIVE, LEDGER_ACTIVE_BARE } from '../ledgerSql'
+import { getManualDebtDeletePermission } from './ledger'
 import type {
   AllocationPreviewRow,
   DebtAllocationPreviewRow,
@@ -167,7 +168,7 @@ function buildDebtBuckets(partnerId: number): DebtBucket[] {
         FROM ledger_entries
         WHERE entry_type = 'Gecikme Faizi'
           AND related_ledger_entry_id = ?
-          AND ${LEDGER_ACTIVE}
+          AND ${LEDGER_ACTIVE_BARE}
         ORDER BY period_year, period_month, id
       `
       )
@@ -192,7 +193,7 @@ function buildDebtBuckets(partnerId: number): DebtBucket[] {
         FROM ledger_entries
         WHERE entry_type IN ('İhtar Ücreti', 'Masraf')
           AND related_ledger_entry_id = ?
-          AND ${LEDGER_ACTIVE}
+          AND ${LEDGER_ACTIVE_BARE}
         ORDER BY entry_date, id
       `
       )
@@ -553,7 +554,8 @@ export function listOpenDebts(filters: OpenDebtListFilters = {}): OpenDebtSummar
         expense_amount: roundMoney(expense_amount),
         total_debt: roundMoney(principal_amount + interest_amount + expense_amount),
         paid_amount: roundMoney(paid_amount),
-        remaining_debt: roundMoney(remaining_debt)
+        remaining_debt: roundMoney(remaining_debt),
+        can_delete: getManualDebtDeletePermission(bucket.debt_ledger_entry_id).can_delete
       })
     }
   }

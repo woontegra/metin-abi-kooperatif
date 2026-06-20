@@ -3,9 +3,16 @@ import {
   buildInterestEntryDescription,
   repairInterestDescriptions
 } from '../interestDescription'
+import {
+  auditInterestLinks,
+  repairInterestLinks,
+  softDeletePartnerInterestRecords
+} from '../interestLinkRepair'
 import { INTEREST_ELIGIBLE_DEBT_SQL } from '../ledgerSql'
+import { requireAdmin } from './auth'
 
 export { buildInterestEntryDescription, repairInterestDescriptions }
+export { auditInterestLinks, repairInterestLinks }
 import type {
   InterestPolicy,
   InterestPreviewResult,
@@ -30,7 +37,11 @@ import type {
   RangeInterestPreviewSummary,
   RangeInterestMonthDetail,
   RangeInterestStatus,
-  SaveRangeInterestPolicyResult
+  SaveRangeInterestPolicyResult,
+  InterestLinkAuditResult,
+  InterestLinkRepairResult,
+  PartnerInterestCleanupPayload,
+  PartnerInterestCleanupResult
 } from '../../../shared/types'
 
 const EPSILON = 0.005
@@ -1657,5 +1668,220 @@ export function applyRangeInterest(payload: RangeInterestPayload): RangeInterest
     total_interest: totalInterest,
     skipped_count: preview.summary.skipped_count,
     message: `${partnerIds.size} ortak, ${applicableRows.length} borç ve ${ledgerRows.length} ay için toplam ${totalInterest.toFixed(2)} ₺ faiz uygulandı.`
+  }
+}
+
+export interface AutoHistoricalInterestResult {
+  applied: boolean
+  processed_count: number
+  total_interest: number
+  missing_policy_count: number
+  message: string
+}
+
+function todayISO(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+const AUTO_INTEREST_ENTRY_TYPES = new Set(['Geçmiş Aidat Borcu', 'Aidat Borcu', 'Aidat Tahakkuku'])
+
+export function autoApplyHistoricalInterestForEntry(
+  ledgerEntryId: number,
+  partnerId: number,
+  endDate?: string
+): AutoHistoricalInterestResult {
+  const calculationDate = endDate ?? todayISO()
+  const debt = getAccrualDebtByLedgerEntry(ledgerEntryId, partnerId)
+
+  if (!debt || !AUTO_INTEREST_ENTRY_TYPES.has(debt.entry_type)) {
+    return {
+      applied: false,
+      processed_count: 0,
+      total_interest: 0,
+      missing_policy_count: 0,
+      message: ''
+    }
+  }
+
+  if (!debt.due_date || debt.due_date >= calculationDate) {
+    return {
+      applied: false,
+      processed_count: 0,
+      total_interest: 0,
+      missing_policy_count: 0,
+      message: ''
+    }
+  }
+
+  let preview: HistoricalInterestPreviewResult
+  try {
+    preview = previewHistoricalInterest({
+      partner_id: partnerId,
+      ledger_entry_id: ledgerEntryId,
+      end_date: calculationDate
+    })
+  } catch {
+    return {
+      applied: false,
+      processed_count: 0,
+      total_interest: 0,
+      missing_policy_count: 0,
+      message: 'Hareket kaydedildi. Bu borç için hesaplanacak gecikme faizi bulunamadı.'
+    }
+  }
+
+  const applicable = preview.rows.filter((row) => row.status === STATUS_APPLICABLE)
+  const missingPolicyCount = preview.summary.missing_policy_count
+
+  if (applicable.length === 0) {
+    return {
+      applied: false,
+      processed_count: 0,
+      total_interest: 0,
+      missing_policy_count: missingPolicyCount,
+      message:
+        missingPolicyCount > 0
+          ? 'Hareket kaydedildi. Bazı aylar için faiz kararı bulunamadığı için bu aylara faiz hesaplanmadı.'
+          : 'Hareket kaydedildi. Bu borç için hesaplanacak gecikme faizi bulunamadı.'
+    }
+  }
+
+  try {
+    const result = applyHistoricalInterest({
+      partner_id: partnerId,
+      ledger_entry_id: ledgerEntryId,
+      end_date: calculationDate
+    })
+
+    return {
+      applied: true,
+      processed_count: result.processed_count,
+      total_interest: result.total_interest,
+      missing_policy_count: missingPolicyCount,
+      message:
+        missingPolicyCount > 0
+          ? 'Hareket kaydedildi. Bazı aylar için faiz kararı bulunamadığı için eksik faiz hesaplanmış olabilir.'
+          : 'Hareket kaydedildi. Gecikme faizi otomatik hesaplandı.'
+    }
+  } catch {
+    return {
+      applied: false,
+      processed_count: 0,
+      total_interest: 0,
+      missing_policy_count: missingPolicyCount,
+      message:
+        missingPolicyCount > 0
+          ? 'Hareket kaydedildi. Bazı aylar için faiz kararı bulunamadığı için bu aylara faiz hesaplanmadı.'
+          : 'Hareket kaydedildi. Bu borç için hesaplanacak gecikme faizi bulunamadı.'
+    }
+  }
+}
+
+export function auditPartnerInterestLinks(partnerId: number): InterestLinkAuditResult {
+  const db = getDatabase()
+  const partner = db
+    .prepare('SELECT id FROM partners WHERE id = ?')
+    .get(partnerId) as { id: number } | undefined
+  if (!partner) throw new Error('Ortak bulunamadı')
+  return auditInterestLinks(db, partnerId)
+}
+
+export function repairPartnerInterestLinks(partnerId?: number): InterestLinkRepairResult {
+  return repairInterestLinks(getDatabase(), partnerId)
+}
+
+export function cleanupPartnerInterestForRetest(
+  payload: PartnerInterestCleanupPayload
+): PartnerInterestCleanupResult {
+  requireAdmin()
+
+  const db = getDatabase()
+  const partner = db
+    .prepare('SELECT id, partner_no FROM partners WHERE id = ?')
+    .get(payload.partner_id) as { id: number; partner_no: string } | undefined
+
+  if (!partner) throw new Error('Ortak bulunamadı')
+
+  const confirmNo = payload.confirm_partner_no.trim()
+  if (confirmNo !== partner.partner_no) {
+    throw new Error('Onay için ortak numarası eşleşmiyor')
+  }
+
+  if (!payload.reason?.trim()) {
+    throw new Error('Temizlik nedeni zorunludur')
+  }
+
+  const dryRun = payload.dry_run === true
+  const auditBefore = auditInterestLinks(db, payload.partner_id)
+
+  const { deleted_count, blocked_interest_ids } = softDeletePartnerInterestRecords(
+    db,
+    payload.partner_id,
+    payload.reason.trim(),
+    dryRun
+  )
+
+  let reapplyMessage: string | null = null
+  if (!dryRun && payload.reapply) {
+    const endDate = payload.reapply.end_date
+    const debts = listPartnerAccrualDebts(payload.partner_id)
+    let processedMonths = 0
+    let totalInterest = 0
+
+    for (const debt of debts) {
+      if (!debt.due_date || debt.due_date >= endDate || debt.remaining_principal <= 0.005) {
+        continue
+      }
+      try {
+        const preview = previewHistoricalInterest({
+          partner_id: payload.partner_id,
+          ledger_entry_id: debt.ledger_entry_id,
+          end_date: endDate
+        })
+        if (preview.summary.applicable_count <= 0) continue
+
+        const result = applyHistoricalInterest({
+          partner_id: payload.partner_id,
+          ledger_entry_id: debt.ledger_entry_id,
+          end_date: endDate
+        })
+        processedMonths += result.processed_count
+        totalInterest += result.total_interest
+      } catch {
+        // Bu borç için uygulanacak faiz yoksa atla
+      }
+    }
+
+    reapplyMessage =
+      processedMonths > 0
+        ? `${partner.partner_no} için ${processedMonths} ay geçmiş faiz yeniden işlendi (toplam ${totalInterest.toFixed(2)} ₺)`
+        : `${partner.partner_no} için yeniden işlenecek faiz bulunamadı`
+  }
+
+  const auditAfter = dryRun ? null : auditInterestLinks(db, payload.partner_id)
+
+  const parts = [
+    dryRun
+      ? `Önizleme: ${deleted_count} faiz kaydı silinebilir`
+      : `${deleted_count} faiz kaydı pasifleştirildi`
+  ]
+  if (blocked_interest_ids.length > 0) {
+    parts.push(`${blocked_interest_ids.length} kayıt ödeme dağılımı nedeniyle korundu`)
+  }
+  if (reapplyMessage) parts.push(reapplyMessage)
+  if (auditAfter && auditAfter.wrong_link_count === 0 && !auditAfter.suspicious_cluster) {
+    parts.push('Yeniden işletme sonrası tahakkuk bağlantıları doğru görünüyor')
+  } else if (auditAfter && (auditAfter.wrong_link_count > 0 || auditAfter.suspicious_cluster)) {
+    parts.push('Yeniden işletme sonrası hâlâ şüpheli kayıtlar var — denetim raporunu kontrol edin')
+  }
+
+  return {
+    dry_run: dryRun,
+    deleted_count,
+    blocked_interest_ids,
+    audit_before: auditBefore,
+    audit_after: auditAfter,
+    reapply_message: reapplyMessage,
+    message: parts.join('. ')
   }
 }

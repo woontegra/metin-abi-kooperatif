@@ -24,6 +24,10 @@ import type {
   RangeInterestPreviewResult,
   RangeInterestApplyResult,
   SaveRangeInterestPolicyResult,
+  InterestLinkAuditResult,
+  InterestLinkRepairResult,
+  PartnerInterestCleanupPayload,
+  PartnerInterestCleanupResult,
   PaymentCreatePayload,
   PaymentCreateResult,
   PaymentDetail,
@@ -75,6 +79,8 @@ import type {
   DemoDataStatus,
   DemoDataResult,
   ManualLedgerEntryPayload,
+  ManualLedgerCreateResult,
+  ManualLedgerDeleteResult,
   LedgerCanEditResult,
   LedgerListFilters,
   LedgerListItem
@@ -194,7 +200,7 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
   )
 
   ipcMain.handle('ledger:createManual', (_event, payload: ManualLedgerEntryPayload) =>
-    wrap((): LedgerEntry => ledgerRepo.createManualEntry(payload))
+    wrap((): ManualLedgerCreateResult => ledgerRepo.createManualEntry(payload))
   )
 
   ipcMain.handle('ledger:updateManual', (_event, entryId: number, payload: ManualLedgerEntryPayload) =>
@@ -202,7 +208,7 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
   )
 
   ipcMain.handle('ledger:deleteManual', (_event, entryId: number, deletedReason?: string | null) =>
-    wrap((): void => ledgerRepo.deleteManualEntry(entryId, deletedReason))
+    wrap((): ManualLedgerDeleteResult => ledgerRepo.deleteManualEntry(entryId, deletedReason))
   )
 
   ipcMain.handle('ledger:canEditEntry', (_event, entryId: number) =>
@@ -365,6 +371,18 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle('interest:saveRangePolicy', (_event, payload: RangeInterestPayload) =>
     wrap((): SaveRangeInterestPolicyResult => interestRepo.saveRangeInterestPolicy(payload))
+  )
+
+  ipcMain.handle('interest:auditPartnerLinks', (_event, partnerId: number) =>
+    wrap((): InterestLinkAuditResult => interestRepo.auditPartnerInterestLinks(partnerId))
+  )
+
+  ipcMain.handle('interest:repairPartnerLinks', (_event, partnerId?: number) =>
+    wrap((): InterestLinkRepairResult => interestRepo.repairPartnerInterestLinks(partnerId))
+  )
+
+  ipcMain.handle('interest:cleanupPartnerForRetest', (_event, payload: PartnerInterestCleanupPayload) =>
+    wrap((): PartnerInterestCleanupResult => interestRepo.cleanupPartnerInterestForRetest(payload))
   )
 
   ipcMain.handle('interestPolicies:list', () => wrap(() => interestRepo.listPolicies()))
