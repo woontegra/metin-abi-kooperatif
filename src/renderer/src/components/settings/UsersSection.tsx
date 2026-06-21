@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { User, UserCreatePayload, UserRole, UserUpdatePayload } from '../../../../shared/types'
+import SecurityQuestionFields, {
+  EMPTY_SECURITY_QUESTION_FORM,
+  type SecurityQuestionFormValues
+} from '../auth/SecurityQuestionFields'
 import DataPanel from '../ui/DataPanel'
 import EmptyState from '../ui/EmptyState'
 import StatusBadge from '../ui/StatusBadge'
@@ -15,6 +19,7 @@ interface UserFormState {
   password: string
   password_confirm: string
   is_active: number
+  security: SecurityQuestionFormValues
 }
 
 const EMPTY_FORM: UserFormState = {
@@ -23,7 +28,8 @@ const EMPTY_FORM: UserFormState = {
   role: 'STAFF',
   password: '',
   password_confirm: '',
-  is_active: 1
+  is_active: 1,
+  security: EMPTY_SECURITY_QUESTION_FORM
 }
 
 export default function UsersSection(): JSX.Element {
@@ -64,7 +70,8 @@ export default function UsersSection(): JSX.Element {
       role: user.role,
       password: '',
       password_confirm: '',
-      is_active: user.is_active
+      is_active: user.is_active,
+      security: EMPTY_SECURITY_QUESTION_FORM
     })
     setShowModal(true)
     setError('')
@@ -96,7 +103,10 @@ export default function UsersSection(): JSX.Element {
           role: form.role,
           password: form.password,
           password_confirm: form.password_confirm,
-          is_active: form.is_active
+          is_active: form.is_active,
+          security_question: form.security.security_question,
+          security_question_custom: form.security.security_question_custom,
+          security_answer: form.security.security_answer
         }
         const res = await window.api.users.create(payload)
         if (!res.success) throw new Error(res.error ?? 'Kullanıcı oluşturulamadı')
@@ -257,6 +267,12 @@ export default function UsersSection(): JSX.Element {
                     autoComplete="new-password"
                   />
                 </div>
+                {!editing && (
+                  <SecurityQuestionFields
+                    values={form.security}
+                    onChange={(security) => setForm({ ...form, security })}
+                  />
+                )}
               </div>
             </div>
             <div className="modal-footer">

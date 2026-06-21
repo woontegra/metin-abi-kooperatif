@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { APP_FULL_NAME, DEVELOPER_CREDIT } from '../../../../shared/branding'
 import { useAuth } from '../../context/AuthContext'
+import SecurityQuestionFields, {
+  EMPTY_SECURITY_QUESTION_FORM,
+  type SecurityQuestionFormValues
+} from '../../components/auth/SecurityQuestionFields'
 
 export default function SetupPage(): JSX.Element {
   const { createInitialAdmin } = useAuth()
@@ -8,6 +12,7 @@ export default function SetupPage(): JSX.Element {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
+  const [security, setSecurity] = useState<SecurityQuestionFormValues>(EMPTY_SECURITY_QUESTION_FORM)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -22,7 +27,10 @@ export default function SetupPage(): JSX.Element {
         full_name: fullName,
         username,
         password,
-        password_confirm: passwordConfirm
+        password_confirm: passwordConfirm,
+        security_question: security.security_question,
+        security_question_custom: security.security_question_custom,
+        security_answer: security.security_answer
       })
       setMessage('Yönetici hesabı oluşturuldu. Giriş ekranına yönlendiriliyorsunuz...')
     } catch (err) {
@@ -41,8 +49,8 @@ export default function SetupPage(): JSX.Element {
           <p>Sistem ilk kez hazırlanıyor. Bu bilgisayarda kullanılacak yönetici hesabını oluşturun.</p>
           <ul className="auth-screen__features">
             <li>İlk kullanıcı otomatik yönetici olur</li>
-            <li>Şifreler güvenli şekilde hashlenerek saklanır</li>
-            <li>Veriler yerel SQLite veritabanında tutulur</li>
+            <li>Şifreler ve güvenlik cevapları hashlenerek saklanır</li>
+            <li>Şifre kurtarma güvenlik sorusu ile yapılır</li>
           </ul>
         </div>
       </div>
@@ -85,6 +93,8 @@ export default function SetupPage(): JSX.Element {
               autoComplete="new-password"
             />
           </div>
+
+          <SecurityQuestionFields values={security} onChange={setSecurity} />
 
           <button type="submit" className="btn btn-primary auth-form__submit" disabled={submitting}>
             {submitting ? 'Oluşturuluyor...' : 'Yöneticiyi Oluştur ve Devam Et'}

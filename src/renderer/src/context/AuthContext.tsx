@@ -24,11 +24,13 @@ interface AuthContextValue {
   isAdmin: boolean
   canManageInterest: boolean
   canManageUsers: boolean
+  canWrite: boolean
   rememberedUsername: string
   login: (username: string, password: string, remember: boolean) => Promise<void>
   logout: () => Promise<void>
   completeSetup: () => void
   createInitialAdmin: (payload: InitialAdminPayload) => Promise<void>
+  refreshSession: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -37,6 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
   const [phase, setPhase] = useState<AuthPhase>('loading')
   const [user, setUser] = useState<AuthUser | null>(null)
   const [rememberedUsername, setRememberedUsername] = useState('')
+  const [sessionRememberMe, setSessionRememberMe] = useState(false)
 
   useEffect(() => {
     const saved = localStorage.getItem(REMEMBER_USERNAME_KEY)
@@ -82,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
     }
     setUser(res.data)
     setPhase('app')
+    setSessionRememberMe(remember)
     if (remember) {
       localStorage.setItem(REMEMBER_USERNAME_KEY, username.trim())
       setRememberedUsername(username.trim())
@@ -94,8 +98,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
   const logout = useCallback(async () => {
     await window.api.auth.logout()
     setUser(null)
+    if (!sessionRememberMe) {
+      localStorage.removeItem(REMEMBER_USERNAME_KEY)
+      setRememberedUsername('')
+    }
+    setSessionRememberMe(false)
     setPhase('login')
-  }, [])
+  }, [sessionRememberMe])
 
   const completeSetup = useCallback(() => {
     setPhase('login')
@@ -112,6 +121,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
     [completeSetup]
   )
 
+  const refreshSession = useCallback(async () => {
+    const sessionRes = await window.api.auth.getSession()
+    if (sessionRes.success && sessionRes.data) {
+      setUser(sessionRes.data)
+    }
+  }, [])
+
   const value = useMemo(
     () => ({
       phase,
@@ -119,13 +135,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
       isAdmin: user?.role === 'ADMIN',
       canManageInterest: user?.role === 'ADMIN',
       canManageUsers: user?.role === 'ADMIN',
+      canWrite: user?.role !== 'VIEWER',
       rememberedUsername,
       login,
       logout,
       completeSetup,
-      createInitialAdmin
+      createInitialAdmin,
+      refreshSession
     }),
-    [phase, user, rememberedUsername, login, logout, completeSetup, createInitialAdmin]
+    [phase, user, rememberedUsername, login, logout, completeSetup, createInitialAdmin, refreshSession]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

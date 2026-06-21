@@ -1,9 +1,19 @@
 import bcrypt from 'bcryptjs'
 import { getDatabase } from '../index'
+import {
+  hashSecurityAnswer,
+  requireSecurityAnswer,
+  resolveSecurityQuestion,
+  verifySecurityAnswer
+} from '../securityAnswer'
 import type {
   AuthUser,
   ChangeOwnPasswordPayload,
+  ChangeOwnSecurityQuestionPayload,
   InitialAdminPayload,
+  OwnSecurityStatus,
+  PasswordResetQuestionResult,
+  ResetPasswordWithSecurityPayload,
   UserRole
 } from '../../../shared/types'
 
@@ -21,17 +31,77 @@ function validatePassword(password: string, passwordConfirm: string): void {
   }
 }
 
+function hasSecurityQuestion(
+  securityQuestion: string | null | undefined,
+  securityAnswerHash: string | null | undefined
+): boolean {
+  return !!securityQuestion?.trim() && !!securityAnswerHash
+}
+
 function mapAuthUser(row: {
   id: number
   username: string
   full_name: string
   role: UserRole
+  security_question?: string | null
+  security_answer_hash?: string | null
 }): AuthUser {
   return {
     id: row.id,
     username: row.username,
     full_name: row.full_name,
-    role: row.role
+    role: row.role,
+    has_security_question: hasSecurityQuestion(row.security_question, row.security_answer_hash)
+  }
+}
+
+function getUserRowByUsername(username: string): {
+  id: number
+  username: string
+  full_name: string
+  password_hash: string
+  role: UserRole
+  is_active: number
+  security_question: string | null
+  security_answer_hash: string | null
+} | undefined {
+  const db = getDatabase()
+  return db
+    .prepare(
+      `
+      SELECT id, username, full_name, password_hash, role, is_active,
+             security_question, security_answer_hash
+      FROM users
+      WHERE username = ? COLLATE NOCASE
+    `
+    )
+    .get(username) as
+    | {
+        id: number
+        username: string
+        full_name: string
+        password_hash: string
+        role: UserRole
+        is_active: number
+        security_question: string | null
+        security_answer_hash: string | null
+      }
+    | undefined
+}
+
+function buildSecurityFields(payload: {
+  security_question: string
+  security_question_custom?: string | null
+  security_answer: string
+}): { security_question: string; security_answer_hash: string } {
+  const securityQuestion = resolveSecurityQuestion(
+    payload.security_question,
+    payload.security_question_custom
+  )
+  requireSecurityAnswer(payload.security_answer)
+  return {
+    security_question: securityQuestion,
+    security_answer_hash: hashSecurityAnswer(payload.security_answer)
   }
 }
 
@@ -54,6 +124,14 @@ export function requireAdmin(): AuthUser {
   return session
 }
 
+export function requireWriteAccess(): AuthUser {
+  const session = requireSession()
+  if (session.role === 'VIEWER') {
+    throw new Error('Bu işlem için yetkiniz yok.')
+  }
+  return session
+}
+
 export function hasUsers(): boolean {
   const db = getDatabase()
   const row = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number }
@@ -72,28 +150,41 @@ export function createInitialAdmin(payload: InitialAdminPayload): AuthUser {
   if (!username) throw new Error('Kullanıcı adı zorunludur')
   validatePassword(payload.password, payload.password_confirm)
 
+  const security = buildSecurityFields(payload)
   const db = getDatabase()
   const passwordHash = bcrypt.hashSync(payload.password, SALT_ROUNDS)
 
   const result = db
     .prepare(
       `
-      INSERT INTO users (username, full_name, password_hash, role, is_active)
-      VALUES (@username, @full_name, @password_hash, 'ADMIN', 1)
+      INSERT INTO users (
+        username, full_name, password_hash, role, is_active,
+        security_question, security_answer_hash, password_updated_at
+      )
+      VALUES (
+        @username, @full_name, @password_hash, 'ADMIN', 1,
+        @security_question, @security_answer_hash, datetime('now', 'localtime')
+      )
     `
     )
     .run({
       username,
       full_name: fullName,
-      password_hash: passwordHash
+      password_hash: passwordHash,
+      security_question: security.security_question,
+      security_answer_hash: security.security_answer_hash
     })
 
-  return {
+  const user = mapAuthUser({
     id: Number(result.lastInsertRowid),
     username,
     full_name: fullName,
-    role: 'ADMIN'
-  }
+    role: 'ADMIN',
+    security_question: security.security_question,
+    security_answer_hash: security.security_answer_hash
+  })
+
+  return user
 }
 
 export function login(username: string, password: string): AuthUser {
@@ -102,25 +193,7 @@ export function login(username: string, password: string): AuthUser {
     throw new Error('Kullanıcı adı ve şifre zorunludur')
   }
 
-  const db = getDatabase()
-  const row = db
-    .prepare(
-      `
-      SELECT id, username, full_name, password_hash, role, is_active
-      FROM users
-      WHERE username = ? COLLATE NOCASE
-    `
-    )
-    .get(trimmedUsername) as
-    | {
-        id: number
-        username: string
-        full_name: string
-        password_hash: string
-        role: UserRole
-        is_active: number
-      }
-    | undefined
+  const row = getUserRowByUsername(trimmedUsername)
 
   if (!row || !bcrypt.compareSync(password, row.password_hash)) {
     throw new Error('Kullanıcı adı veya şifre hatalı')
@@ -130,6 +203,7 @@ export function login(username: string, password: string): AuthUser {
     throw new Error('Bu kullanıcı hesabı pasif durumda. Giriş yapılamaz')
   }
 
+  const db = getDatabase()
   db.prepare(
     `UPDATE users SET last_login_at = datetime('now', 'localtime'), updated_at = datetime('now', 'localtime') WHERE id = ?`
   ).run(row.id)
@@ -160,10 +234,128 @@ export function changeOwnPassword(payload: ChangeOwnPasswordPayload): void {
     `
     UPDATE users SET
       password_hash = @password_hash,
+      must_change_password = 0,
+      password_updated_at = datetime('now', 'localtime'),
       updated_at = datetime('now', 'localtime')
     WHERE id = @id
   `
   ).run({ id: session.id, password_hash: passwordHash })
+
+  currentSession = {
+    ...session,
+    has_security_question: session.has_security_question
+  }
+}
+
+export function changeOwnSecurityQuestion(payload: ChangeOwnSecurityQuestionPayload): void {
+  const session = requireSession()
+  if (!payload.current_password) {
+    throw new Error('Mevcut şifre zorunludur')
+  }
+
+  const db = getDatabase()
+  const row = db
+    .prepare(`SELECT password_hash FROM users WHERE id = ?`)
+    .get(session.id) as { password_hash: string } | undefined
+
+  if (!row || !bcrypt.compareSync(payload.current_password, row.password_hash)) {
+    throw new Error('Mevcut şifre hatalı')
+  }
+
+  const security = buildSecurityFields(payload)
+
+  db.prepare(
+    `
+    UPDATE users SET
+      security_question = @security_question,
+      security_answer_hash = @security_answer_hash,
+      updated_at = datetime('now', 'localtime')
+    WHERE id = @id
+  `
+  ).run({
+    id: session.id,
+    security_question: security.security_question,
+    security_answer_hash: security.security_answer_hash
+  })
+
+  currentSession = {
+    ...session,
+    has_security_question: true
+  }
+}
+
+export function getOwnSecurityStatus(): OwnSecurityStatus {
+  const session = requireSession()
+  const db = getDatabase()
+  const row = db
+    .prepare(`SELECT security_question, security_answer_hash FROM users WHERE id = ?`)
+    .get(session.id) as {
+    security_question: string | null
+    security_answer_hash: string | null
+  } | undefined
+
+  if (!row) {
+    throw new Error('Kullanıcı bulunamadı')
+  }
+
+  const hasQuestion = hasSecurityQuestion(row.security_question, row.security_answer_hash)
+  return {
+    has_security_question: hasQuestion,
+    security_question: hasQuestion ? row.security_question : null
+  }
+}
+
+export function getPasswordResetQuestion(username: string): PasswordResetQuestionResult {
+  const trimmedUsername = username?.trim()
+  if (!trimmedUsername) {
+    throw new Error('Kullanıcı adı zorunludur')
+  }
+
+  const row = getUserRowByUsername(trimmedUsername)
+  if (!row) {
+    throw new Error('Kullanıcı bulunamadı')
+  }
+
+  if (!hasSecurityQuestion(row.security_question, row.security_answer_hash)) {
+    throw new Error('Bu kullanıcı için güvenlik sorusu tanımlı değil')
+  }
+
+  return { security_question: row.security_question! }
+}
+
+export function resetPasswordWithSecurityAnswer(payload: ResetPasswordWithSecurityPayload): void {
+  const trimmedUsername = payload.username?.trim()
+  if (!trimmedUsername) {
+    throw new Error('Kullanıcı adı zorunludur')
+  }
+
+  validatePassword(payload.password, payload.password_confirm)
+
+  const row = getUserRowByUsername(trimmedUsername)
+  if (!row) {
+    throw new Error('Kullanıcı bulunamadı')
+  }
+
+  if (!hasSecurityQuestion(row.security_question, row.security_answer_hash)) {
+    throw new Error('Bu kullanıcı için güvenlik sorusu tanımlı değil')
+  }
+
+  if (!verifySecurityAnswer(payload.security_answer, row.security_answer_hash)) {
+    throw new Error('Güvenlik cevabı hatalı')
+  }
+
+  const db = getDatabase()
+  const passwordHash = bcrypt.hashSync(payload.password, SALT_ROUNDS)
+  db.prepare(
+    `
+    UPDATE users SET
+      password_hash = @password_hash,
+      must_change_password = 0,
+      password_updated_at = datetime('now', 'localtime'),
+      updated_at = datetime('now', 'localtime')
+    WHERE id = @id
+  `
+  ).run({ id: row.id, password_hash: passwordHash })
 }
 
 export function logout(): void {

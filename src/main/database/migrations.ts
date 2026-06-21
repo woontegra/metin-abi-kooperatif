@@ -201,7 +201,153 @@ export function runMigrations(db: Database.Database): void {
   migrateInterestUniqueIndexExcludeDeleted(db)
   migratePartnerSoftDelete(db)
   migrateUserRoles(db)
+  migrateUserSecurityFields(db)
+  migrateExtraDebtsAndCash(db)
+  migrateCashPeriodClosures(db)
+  migrateCashEntriesCarryForwardSource(db)
   repairInterestDescriptions(db)
+}
+
+function migrateCashPeriodClosures(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cash_period_closures (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      period_year INTEGER NOT NULL,
+      period_month INTEGER NOT NULL,
+      closing_balance REAL NOT NULL,
+      carry_forward_entry_id INTEGER,
+      closed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      closed_by INTEGER,
+      UNIQUE(period_year, period_month),
+      FOREIGN KEY (carry_forward_entry_id) REFERENCES cash_entries(id),
+      FOREIGN KEY (closed_by) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cash_period_closures_period
+      ON cash_period_closures(period_year, period_month);
+  `)
+}
+
+function migrateCashEntriesCarryForwardSource(db: Database.Database): void {
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cash_entries'`)
+    .get() as { sql: string } | undefined
+
+  if (!row?.sql || row.sql.includes("'CARRY_FORWARD'")) return
+
+  db.exec('PRAGMA foreign_keys = OFF')
+  db.exec(`
+    BEGIN TRANSACTION;
+
+    CREATE TABLE cash_entries_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_date TEXT NOT NULL,
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('INCOME', 'EXPENSE')),
+      category TEXT NOT NULL,
+      description TEXT,
+      amount REAL NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'MANUAL'
+        CHECK(source_type IN ('MANUAL', 'MEMBER_PAYMENT', 'SYSTEM', 'CARRY_FORWARD')),
+      source_id INTEGER,
+      is_locked INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (created_by) REFERENCES users(id)
+    );
+
+    INSERT INTO cash_entries_new (
+      id, entry_date, entry_type, category, description, amount,
+      source_type, source_id, is_locked, created_by, created_at, updated_at, is_deleted
+    )
+    SELECT
+      id, entry_date, entry_type, category, description, amount,
+      source_type, source_id, is_locked, created_by, created_at, updated_at, is_deleted
+    FROM cash_entries;
+
+    DROP TABLE cash_entries;
+    ALTER TABLE cash_entries_new RENAME TO cash_entries;
+
+    CREATE INDEX IF NOT EXISTS idx_cash_entries_date ON cash_entries(entry_date);
+    CREATE INDEX IF NOT EXISTS idx_cash_entries_type ON cash_entries(entry_type);
+    CREATE INDEX IF NOT EXISTS idx_cash_entries_source ON cash_entries(source_type, source_id);
+
+    COMMIT;
+  `)
+  db.exec('PRAGMA foreign_keys = ON')
+}
+
+function migrateExtraDebtsAndCash(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS member_extra_debts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      partner_id INTEGER NOT NULL,
+      debt_date TEXT NOT NULL,
+      debt_type TEXT NOT NULL CHECK(debt_type IN ('NOTARY_NOTICE', 'SEREFIYE', 'OTHER')),
+      description TEXT,
+      amount REAL NOT NULL,
+      due_date TEXT,
+      interest_enabled INTEGER NOT NULL DEFAULT 0,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (partner_id) REFERENCES partners(id) ON DELETE RESTRICT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_member_extra_debts_partner ON member_extra_debts(partner_id);
+    CREATE INDEX IF NOT EXISTS idx_member_extra_debts_active ON member_extra_debts(partner_id, is_deleted);
+
+    CREATE TABLE IF NOT EXISTS member_extra_debt_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      extra_debt_id INTEGER NOT NULL,
+      payment_id INTEGER NOT NULL,
+      amount REAL NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (extra_debt_id) REFERENCES member_extra_debts(id) ON DELETE RESTRICT,
+      FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_extra_debt_payments_debt ON member_extra_debt_payments(extra_debt_id);
+    CREATE INDEX IF NOT EXISTS idx_extra_debt_payments_payment ON member_extra_debt_payments(payment_id);
+
+    CREATE TABLE IF NOT EXISTS cash_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_date TEXT NOT NULL,
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('INCOME', 'EXPENSE')),
+      category TEXT NOT NULL,
+      description TEXT,
+      amount REAL NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'MANUAL' CHECK(source_type IN ('MANUAL', 'MEMBER_PAYMENT', 'SYSTEM')),
+      source_id INTEGER,
+      is_locked INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (created_by) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cash_entries_date ON cash_entries(entry_date);
+    CREATE INDEX IF NOT EXISTS idx_cash_entries_type ON cash_entries(entry_type);
+    CREATE INDEX IF NOT EXISTS idx_cash_entries_source ON cash_entries(source_type, source_id);
+  `)
+}
+
+function migrateUserSecurityFields(db: Database.Database): void {
+  if (!columnExists(db, 'users', 'security_question')) {
+    db.exec(`ALTER TABLE users ADD COLUMN security_question TEXT`)
+  }
+  if (!columnExists(db, 'users', 'security_answer_hash')) {
+    db.exec(`ALTER TABLE users ADD COLUMN security_answer_hash TEXT`)
+  }
+  if (!columnExists(db, 'users', 'must_change_password')) {
+    db.exec(`ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0`)
+  }
+  if (!columnExists(db, 'users', 'password_updated_at')) {
+    db.exec(`ALTER TABLE users ADD COLUMN password_updated_at TEXT`)
+  }
 }
 
 const LEDGER_ENTRY_TYPES_SQL = `'Devreden Bakiye', 'Aidat Tahakkuku', 'Geçmiş Aidat Borcu', 'Aidat Borcu', 'Özel Tahakkuk', 'Ek Aidat', 'Ödeme', 'Gecikme Faizi', 'Düzeltme Borç', 'Düzeltme Alacak', 'Diğer'`

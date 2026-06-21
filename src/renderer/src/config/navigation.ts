@@ -44,6 +44,11 @@ const simplifiedNavGroups: NavGroup[] = [
         adminOnly: true
       },
       {
+        path: '/kooperatif-kasasi',
+        label: 'Kooperatif Kasası',
+        description: 'Gelir, gider ve kasa takibi'
+      },
+      {
         path: '/ayarlar',
         label: 'Ayarlar',
         description: 'Kooperatif, kullanıcı ve yedekleme ayarları'
@@ -167,6 +172,7 @@ export const pageTitles: Record<string, string> = SIMPLIFIED_UI
       '/uye-borc-tablosu': 'Üye Borç Tablosu',
       '/uyeler': 'Üyeler',
       '/faiz-isletme': 'Faiz Kararı',
+      '/kooperatif-kasasi': 'Kooperatif Kasası',
       '/ayarlar': 'Ayarlar',
       '/yedekleme': 'Yedekleme'
     }

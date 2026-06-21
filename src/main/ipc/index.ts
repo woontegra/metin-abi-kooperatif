@@ -78,6 +78,10 @@ import type {
   UserUpdatePayload,
   ChangePasswordPayload,
   ChangeOwnPasswordPayload,
+  ChangeOwnSecurityQuestionPayload,
+  OwnSecurityStatus,
+  PasswordResetQuestionResult,
+  ResetPasswordWithSecurityPayload,
   DemoDataStatus,
   DemoDataResult,
   ManualLedgerEntryPayload,
@@ -86,6 +90,18 @@ import type {
   MemberDebtTableReport,
   MemberDuePayload,
   MemberDueUpdatePayload,
+  MemberExtraDebtPayload,
+  MemberExtraDebtRow,
+  MemberExtraDebtUpdatePayload,
+  MemberPaymentPayload,
+  CashEntry,
+  CashEntryFilters,
+  CashEntryPayload,
+  CashEntryUpdatePayload,
+  CashSummary,
+  CashClosePeriodResult,
+  CashPeriodClosedCheck,
+  CashPeriodSummary,
   SimpleSettingsPayload,
   LedgerCanEditResult,
   LedgerListFilters,
@@ -107,8 +123,18 @@ import * as partnersRepo from '../database/repositories/partners'
 import * as ledgerRepo from '../database/repositories/ledger'
 import * as settingsRepo from '../database/repositories/settings'
 import * as memberDebtTableRepo from '../database/repositories/memberDebtTable'
+import * as memberExtraDebtsRepo from '../database/repositories/memberExtraDebts'
+import * as cashEntriesRepo from '../database/repositories/cashEntries'
+import * as cashPeriodsRepo from '../database/repositories/cashPeriods'
 import { getDashboardSummary } from '../database/repositories/dashboard'
 import { exportMemberDebtTableExcel } from '../services/memberDebtTableExport'
+import {
+  getCashExportData,
+  exportCashExcel,
+  getCashPrintHtml,
+  printCashExport,
+  saveCashPdfExport
+} from '../services/cashExportService'
 import { getMemberDebtTablePrintHtml } from '../services/memberDebtTableExportService'
 
 function wrap<T>(fn: () => T): ApiResult<T> {
@@ -137,6 +163,22 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle('auth:changeOwnPassword', (_event, payload: ChangeOwnPasswordPayload) =>
     wrap(() => authRepo.changeOwnPassword(payload))
+  )
+
+  ipcMain.handle('auth:changeOwnSecurityQuestion', (_event, payload: ChangeOwnSecurityQuestionPayload) =>
+    wrap(() => authRepo.changeOwnSecurityQuestion(payload))
+  )
+
+  ipcMain.handle('auth:getOwnSecurityStatus', () =>
+    wrap((): OwnSecurityStatus => authRepo.getOwnSecurityStatus())
+  )
+
+  ipcMain.handle('auth:getPasswordResetQuestion', (_event, username: string) =>
+    wrap((): PasswordResetQuestionResult => authRepo.getPasswordResetQuestion(username))
+  )
+
+  ipcMain.handle('auth:resetPasswordWithSecurityAnswer', (_event, payload: ResetPasswordWithSecurityPayload) =>
+    wrap(() => authRepo.resetPasswordWithSecurityAnswer(payload))
   )
 
   ipcMain.handle('users:list', () => wrap((): User[] => usersRepo.listUsers()))
@@ -297,7 +339,7 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle(
     'memberDebtTable:createPayment',
-    (_event, payload: { partner_id: number; payment_date: string; amount: number }) =>
+    (_event, payload: MemberPaymentPayload) =>
       wrap((): PaymentCreateResult => memberDebtTableRepo.createMemberPayment(payload))
   )
 
@@ -317,6 +359,74 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle('memberDebtTable:getPrintHtml', (_event, partnerId: number) =>
     wrap((): { html: string } => ({ html: getMemberDebtTablePrintHtml(partnerId) }))
+  )
+
+  ipcMain.handle('memberExtraDebts:create', (_event, payload: MemberExtraDebtPayload) =>
+    wrap((): MemberExtraDebtRow => memberExtraDebtsRepo.createMemberExtraDebt(payload))
+  )
+
+  ipcMain.handle(
+    'memberExtraDebts:update',
+    (_event, id: number, partnerId: number, payload: MemberExtraDebtUpdatePayload) =>
+      wrap((): MemberExtraDebtRow => memberExtraDebtsRepo.updateMemberExtraDebt(id, partnerId, payload))
+  )
+
+  ipcMain.handle('memberExtraDebts:delete', (_event, id: number, partnerId: number) =>
+    wrap((): { message: string } => memberExtraDebtsRepo.deleteMemberExtraDebt(id, partnerId))
+  )
+
+  ipcMain.handle('cash:getSummary', (_event, filters: CashEntryFilters) =>
+    wrap((): CashSummary => cashEntriesRepo.getCashSummary(filters))
+  )
+
+  ipcMain.handle('cash:list', (_event, filters: CashEntryFilters) =>
+    wrap((): CashEntry[] => cashEntriesRepo.listCashEntries(filters))
+  )
+
+  ipcMain.handle('cash:getDefaultFilters', () =>
+    wrap((): CashEntryFilters => cashEntriesRepo.getDefaultCashFilters())
+  )
+
+  ipcMain.handle('cash:create', (_event, payload: CashEntryPayload) =>
+    wrap((): CashEntry => cashEntriesRepo.createCashEntry(payload))
+  )
+
+  ipcMain.handle('cash:update', (_event, id: number, payload: CashEntryUpdatePayload) =>
+    wrap((): CashEntry => cashEntriesRepo.updateCashEntry(id, payload))
+  )
+
+  ipcMain.handle('cash:delete', (_event, id: number) =>
+    wrap((): { message: string } => cashEntriesRepo.deleteCashEntry(id))
+  )
+
+  ipcMain.handle('cash:getPrintHtml', (_event, filters: CashEntryFilters) =>
+    wrap((): { html: string } => ({ html: getCashPrintHtml(filters) }))
+  )
+
+  ipcMain.handle('cash:print', (_event, filters: CashEntryFilters) =>
+    wrap((): DocumentPdfResult => printCashExport(filters))
+  )
+
+  ipcMain.handle('cash:savePdf', (_event, filters: CashEntryFilters) =>
+    wrap((): DocumentPdfResult => saveCashPdfExport(filters))
+  )
+
+  ipcMain.handle('cash:exportExcel', (_event, filters: CashEntryFilters) =>
+    wrap((): ReportExportResult => exportCashExcel(filters))
+  )
+
+  ipcMain.handle('cash:getPeriodSummary', (_event, year: number, month: number) =>
+    wrap((): CashPeriodSummary => cashPeriodsRepo.getCashPeriodSummary(year, month))
+  )
+
+  ipcMain.handle(
+    'cash:closePeriod',
+    (_event, year: number, month: number, options?: { update?: boolean }) =>
+      wrap((): CashClosePeriodResult => cashPeriodsRepo.closeCashPeriod(year, month, options))
+  )
+
+  ipcMain.handle('cash:checkPeriodClosed', (_event, entryDate: string) =>
+    wrap((): CashPeriodClosedCheck => cashPeriodsRepo.checkPeriodClosedForDate(entryDate))
   )
 
   ipcMain.handle('dashboard:stats', () =>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Partner } from '../../../../shared/types'
+import type { MemberPaymentScope, Partner } from '../../../../shared/types'
 import { todayISO } from '../../utils/format'
 
 interface AddPaymentModalProps {
@@ -18,6 +18,7 @@ export default function AddPaymentModal({
   const [partnerId, setPartnerId] = useState<number | ''>(initialPartnerId ?? '')
   const [paymentDate, setPaymentDate] = useState(todayISO())
   const [amount, setAmount] = useState<number | ''>('')
+  const [paymentScope, setPaymentScope] = useState<MemberPaymentScope>('GENERAL')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -33,7 +34,8 @@ export default function AddPaymentModal({
     const res = await window.api.memberDebtTable.createPayment({
       partner_id: Number(partnerId),
       payment_date: paymentDate,
-      amount: Number(amount)
+      amount: Number(amount),
+      payment_scope: paymentScope
     })
     setSubmitting(false)
 
@@ -57,7 +59,7 @@ export default function AddPaymentModal({
         <form className="modal-body" onSubmit={handleSubmit}>
           {error && <div className="alert alert-error">{error}</div>}
           <p className="settings-hint">
-            Ödeme tutarı en eski açık borçtan başlayarak otomatik dağıtılır.
+            Genel ödemede önce aidat faiz/borçları, ardından ek borçlar kapatılır.
           </p>
           <div className="form-grid form-grid--2">
             <div className="form-group form-group--wide">
@@ -91,6 +93,17 @@ export default function AddPaymentModal({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value === '' ? '' : Number(e.target.value))}
               />
+            </div>
+            <div className="form-group">
+              <label>Ödeme Türü</label>
+              <select
+                value={paymentScope}
+                onChange={(e) => setPaymentScope(e.target.value as MemberPaymentScope)}
+              >
+                <option value="GENERAL">Genel Ödeme</option>
+                <option value="AIDAT_ONLY">Sadece Aidat Borcuna</option>
+                <option value="EXTRA_ONLY">Sadece Ek Borçlara</option>
+              </select>
             </div>
           </div>
           <div className="settings-actions">

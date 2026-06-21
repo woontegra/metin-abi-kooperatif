@@ -117,6 +117,52 @@ export function buildMemberDebtTablePrintHtml(data: MemberDebtTableExportData): 
       </section>`
       : ''
 
+  const extraDebtsSection =
+    report.extra_debts?.length > 0
+      ? `
+      <section class="section">
+        <h2>Ek Borçlar</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Tarih</th>
+              <th>İşlem Türü</th>
+              <th>Açıklama</th>
+              <th>Son Ödeme</th>
+              <th class="money">Faiz</th>
+              <th class="money">Borç</th>
+              <th class="money">Ödenen</th>
+              <th class="money">Kalan</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${report.extra_debts
+              .map(
+                (row) => `
+              <tr>
+                <td>${formatDateTr(row.debt_date)}</td>
+                <td>${escapeHtml(row.debt_type_label)}</td>
+                <td>${escapeHtml(row.description ?? '—')}</td>
+                <td>${formatDateTr(row.due_date)}</td>
+                <td class="money">${formatMoneyTr(row.interest_amount)}</td>
+                <td class="money">${formatMoneyTr(row.amount)}</td>
+                <td class="money">${formatMoneyTr(row.paid_amount)}</td>
+                <td class="money">${formatMoneyTr(row.remaining_amount)}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </section>`
+      : ''
+
+  const totalsSummary = `
+    <div class="section">
+      <div class="grand">Kalan Aidat Borcu: ${formatMoneyTr(report.totals.grand_total)}</div>
+      <div class="grand">Ek Borçlar: ${formatMoneyTr(report.totals.extra_debts_total ?? 0)}</div>
+      <div class="grand">Genel Toplam Borç: ${formatMoneyTr(report.totals.general_grand_total ?? report.totals.grand_total)}</div>
+    </div>`
+
   return `<!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -181,8 +227,9 @@ export function buildMemberDebtTablePrintHtml(data: MemberDebtTableExportData): 
       </tr>
     </tfoot>
   </table>
-  <div class="grand">Genel Toplam Borç: ${formatMoneyTr(report.totals.grand_total)}</div>
   ${paymentHistory}
+  ${extraDebtsSection}
+  ${totalsSummary}
 </body>
 </html>`
 }

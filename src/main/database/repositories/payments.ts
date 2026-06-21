@@ -663,6 +663,69 @@ export function createPayment(payload: PaymentCreatePayload): PaymentCreateResul
   }
 }
 
+export function createBarePayment(payload: PaymentCreatePayload): PaymentCreateResult {
+  if (payload.amount <= 0) {
+    throw new Error('Ödeme tutarı sıfırdan büyük olmalıdır')
+  }
+
+  const db = getDatabase()
+  const partner = db.prepare('SELECT id FROM partners WHERE id = ?').get(payload.partner_id)
+  if (!partner) throw new Error('Ortak bulunamadı')
+
+  const description =
+    payload.description?.trim() ||
+    `${payload.payment_method} ile tahsilat${payload.receipt_no ? ` — Makbuz: ${payload.receipt_no}` : ''}`
+
+  const insertPayment = db.prepare(`
+    INSERT INTO payments (partner_id, payment_date, amount, payment_method, receipt_no, description)
+    VALUES (@partner_id, @payment_date, @amount, @payment_method, @receipt_no, @description)
+  `)
+
+  const insertLedger = db.prepare(`
+    INSERT INTO ledger_entries (
+      partner_id, entry_date, entry_type, description, debit, credit, source_id, source_type
+    ) VALUES (
+      @partner_id, @entry_date, 'Ödeme', @description, 0, @credit, @source_id, 'payment'
+    )
+  `)
+
+  const transaction = db.transaction(() => {
+    const paymentResult = insertPayment.run({
+      partner_id: payload.partner_id,
+      payment_date: payload.payment_date,
+      amount: payload.amount,
+      payment_method: payload.payment_method,
+      receipt_no: payload.receipt_no?.trim() || null,
+      description
+    })
+
+    const paymentId = Number(paymentResult.lastInsertRowid)
+
+    const ledgerResult = insertLedger.run({
+      partner_id: payload.partner_id,
+      entry_date: payload.payment_date,
+      description,
+      credit: payload.amount,
+      source_id: paymentId
+    })
+
+    return {
+      payment_id: paymentId,
+      ledger_entry_id: Number(ledgerResult.lastInsertRowid)
+    }
+  })
+
+  const result = transaction()
+
+  return {
+    ...result,
+    allocated_count: 0,
+    allocated_amount: 0,
+    unallocated_amount: roundMoney(payload.amount),
+    message: `Ödeme kaydedildi. ${payload.amount.toFixed(2)} ₺ kayıt altına alındı.`
+  }
+}
+
 export function listPayments(filters: PaymentListFilters = {}): PaymentListItem[] {
   const db = getDatabase()
   let sql = `

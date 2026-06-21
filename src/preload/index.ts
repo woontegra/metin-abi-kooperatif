@@ -90,6 +90,10 @@ import type {
   UserUpdatePayload,
   ChangePasswordPayload,
   ChangeOwnPasswordPayload,
+  ChangeOwnSecurityQuestionPayload,
+  OwnSecurityStatus,
+  PasswordResetQuestionResult,
+  ResetPasswordWithSecurityPayload,
   DemoDataStatus,
   DemoDataResult,
   ManualLedgerEntryPayload,
@@ -98,6 +102,18 @@ import type {
   MemberDebtTableReport,
   MemberDuePayload,
   MemberDueUpdatePayload,
+  MemberExtraDebtPayload,
+  MemberExtraDebtRow,
+  MemberExtraDebtUpdatePayload,
+  MemberPaymentPayload,
+  CashEntry,
+  CashEntryFilters,
+  CashEntryPayload,
+  CashEntryUpdatePayload,
+  CashSummary,
+  CashClosePeriodResult,
+  CashPeriodClosedCheck,
+  CashPeriodSummary,
   SimpleSettingsPayload,
   LedgerCanEditResult,
   LedgerListFilters,
@@ -115,7 +131,17 @@ const api = {
     logout: (): Promise<ApiResult<void>> => ipcRenderer.invoke('auth:logout'),
     getSession: (): Promise<ApiResult<AuthUser | null>> => ipcRenderer.invoke('auth:getSession'),
     changeOwnPassword: (payload: ChangeOwnPasswordPayload): Promise<ApiResult<void>> =>
-      ipcRenderer.invoke('auth:changeOwnPassword', payload)
+      ipcRenderer.invoke('auth:changeOwnPassword', payload),
+    changeOwnSecurityQuestion: (
+      payload: ChangeOwnSecurityQuestionPayload
+    ): Promise<ApiResult<void>> => ipcRenderer.invoke('auth:changeOwnSecurityQuestion', payload),
+    getOwnSecurityStatus: (): Promise<ApiResult<OwnSecurityStatus>> =>
+      ipcRenderer.invoke('auth:getOwnSecurityStatus'),
+    getPasswordResetQuestion: (username: string): Promise<ApiResult<PasswordResetQuestionResult>> =>
+      ipcRenderer.invoke('auth:getPasswordResetQuestion', username),
+    resetPasswordWithSecurityAnswer: (
+      payload: ResetPasswordWithSecurityPayload
+    ): Promise<ApiResult<void>> => ipcRenderer.invoke('auth:resetPasswordWithSecurityAnswer', payload)
   },
   users: {
     list: (): Promise<ApiResult<User[]>> => ipcRenderer.invoke('users:list'),
@@ -317,11 +343,7 @@ const api = {
       ipcRenderer.invoke('memberDebtTable:updateDue', entryId, partnerId, payload),
     deleteDue: (entryId: number): Promise<ApiResult<ManualLedgerDeleteResult>> =>
       ipcRenderer.invoke('memberDebtTable:deleteDue', entryId),
-    createPayment: (payload: {
-      partner_id: number
-      payment_date: string
-      amount: number
-    }): Promise<ApiResult<PaymentCreateResult>> =>
+    createPayment: (payload: MemberPaymentPayload): Promise<ApiResult<PaymentCreateResult>> =>
       ipcRenderer.invoke('memberDebtTable:createPayment', payload),
     updatePayment: (
       paymentId: number,
@@ -336,6 +358,50 @@ const api = {
       ipcRenderer.invoke('memberDebtTable:deletePayment', paymentId, partnerId),
     getPrintHtml: (partnerId: number): Promise<ApiResult<{ html: string }>> =>
       ipcRenderer.invoke('memberDebtTable:getPrintHtml', partnerId)
+  },
+  memberExtraDebts: {
+    create: (payload: MemberExtraDebtPayload): Promise<ApiResult<MemberExtraDebtRow>> =>
+      ipcRenderer.invoke('memberExtraDebts:create', payload),
+    update: (
+      id: number,
+      partnerId: number,
+      payload: MemberExtraDebtUpdatePayload
+    ): Promise<ApiResult<MemberExtraDebtRow>> =>
+      ipcRenderer.invoke('memberExtraDebts:update', id, partnerId, payload),
+    delete: (id: number, partnerId: number): Promise<ApiResult<{ message: string }>> =>
+      ipcRenderer.invoke('memberExtraDebts:delete', id, partnerId)
+  },
+  cash: {
+    getSummary: (filters?: CashEntryFilters): Promise<ApiResult<CashSummary>> =>
+      ipcRenderer.invoke('cash:getSummary', filters ?? {}),
+    list: (filters?: CashEntryFilters): Promise<ApiResult<CashEntry[]>> =>
+      ipcRenderer.invoke('cash:list', filters ?? {}),
+    getDefaultFilters: (): Promise<ApiResult<CashEntryFilters>> =>
+      ipcRenderer.invoke('cash:getDefaultFilters'),
+    create: (payload: CashEntryPayload): Promise<ApiResult<CashEntry>> =>
+      ipcRenderer.invoke('cash:create', payload),
+    update: (id: number, payload: CashEntryUpdatePayload): Promise<ApiResult<CashEntry>> =>
+      ipcRenderer.invoke('cash:update', id, payload),
+    delete: (id: number): Promise<ApiResult<{ message: string }>> =>
+      ipcRenderer.invoke('cash:delete', id),
+    getPrintHtml: (filters?: CashEntryFilters): Promise<ApiResult<{ html: string }>> =>
+      ipcRenderer.invoke('cash:getPrintHtml', filters ?? {}),
+    print: (filters?: CashEntryFilters): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('cash:print', filters ?? {}),
+    savePdf: (filters?: CashEntryFilters): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('cash:savePdf', filters ?? {}),
+    exportExcel: (filters?: CashEntryFilters): Promise<ApiResult<ReportExportResult>> =>
+      ipcRenderer.invoke('cash:exportExcel', filters ?? {}),
+    getPeriodSummary: (year: number, month: number): Promise<ApiResult<CashPeriodSummary>> =>
+      ipcRenderer.invoke('cash:getPeriodSummary', year, month),
+    closePeriod: (
+      year: number,
+      month: number,
+      options?: { update?: boolean }
+    ): Promise<ApiResult<CashClosePeriodResult>> =>
+      ipcRenderer.invoke('cash:closePeriod', year, month, options),
+    checkPeriodClosed: (entryDate: string): Promise<ApiResult<CashPeriodClosedCheck>> =>
+      ipcRenderer.invoke('cash:checkPeriodClosed', entryDate)
   },
   interestPolicies: {
     list: (): Promise<ApiResult<InterestPolicy[]>> =>

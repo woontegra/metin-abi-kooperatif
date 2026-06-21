@@ -35,7 +35,9 @@ function setupDb(): { db: Database.Database; partnerId: number } {
     username: 'admin',
     full_name: 'Test Admin',
     password: 'test123',
-    password_confirm: 'test123'
+    password_confirm: 'test123',
+    security_question: 'Doğduğunuz şehir nedir?',
+    security_answer: 'istanbul'
   })
   login('admin', 'test123')
 

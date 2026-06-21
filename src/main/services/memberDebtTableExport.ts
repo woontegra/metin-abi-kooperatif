@@ -233,6 +233,41 @@ export async function exportMemberDebtTableExcel(
       }
     }
 
+    if (report.extra_debts?.length > 0) {
+      rowIndex += 2
+      sheet.getCell(rowIndex, 1).value = 'Ek Borçlar'
+      sheet.getCell(rowIndex, 1).font = { bold: true, size: 11 }
+      rowIndex += 1
+      const extraHeaders = ['Tarih', 'İşlem Türü', 'Açıklama', 'Son Ödeme', 'Faiz', 'Borç', 'Ödenen', 'Kalan']
+      sheet.getRow(rowIndex).values = extraHeaders
+      rowIndex += 1
+      for (const extra of report.extra_debts) {
+        sheet.getRow(rowIndex).values = [
+          formatReportDateTr(extra.debt_date),
+          extra.debt_type_label,
+          extra.description ?? '',
+          formatReportDateTr(extra.due_date),
+          extra.interest_amount,
+          extra.amount,
+          extra.paid_amount,
+          extra.remaining_amount
+        ]
+        rowIndex += 1
+      }
+    }
+
+    rowIndex += 2
+    sheet.getCell(rowIndex, 1).value = 'Kalan Aidat Borcu'
+    applyMoneyCell(sheet.getCell(rowIndex, 2), report.totals.grand_total)
+    rowIndex += 1
+    sheet.getCell(rowIndex, 1).value = 'Ek Borçlar'
+    applyMoneyCell(sheet.getCell(rowIndex, 2), report.totals.extra_debts_total ?? 0)
+    rowIndex += 1
+    sheet.getCell(rowIndex, 1).value = 'Genel Toplam Borç'
+    applyMoneyCell(sheet.getCell(rowIndex, 2), report.totals.general_grand_total ?? report.totals.grand_total)
+    sheet.getCell(rowIndex, 1).font = { bold: true }
+    sheet.getCell(rowIndex, 2).font = { bold: true }
+
     await workbook.xlsx.writeFile(saveResult.filePath)
     return { file_path: saveResult.filePath }
   } catch (error) {

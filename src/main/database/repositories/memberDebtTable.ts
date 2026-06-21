@@ -1,8 +1,15 @@
 import { getDatabase } from '../index'
 import { LEDGER_ACTIVE } from '../ledgerSql'
-import { requireSession } from './auth'
+import { requireSession, requireWriteAccess } from './auth'
 import { createManualEntry, deleteManualEntry, getManualDebtDeletePermission, updateManualEntry } from './ledger'
-import { createPayment } from './payments'
+import { createPayment, createBarePayment } from './payments'
+import {
+  applyExtraDebtPayment,
+  listMemberExtraDebts,
+  reverseExtraDebtPayment,
+  summarizeExtraDebts
+} from './memberExtraDebts'
+import { createCashEntryFromMemberPayment, softDeleteCashEntryByPayment } from './cashEntries'
 import { getSettings } from './settings'
 import { getActivePolicy } from './interest'
 import type {
@@ -13,7 +20,10 @@ import type {
   MemberDebtTableTotals,
   MemberDuePayload,
   MemberDueUpdatePayload,
+  MemberExtraDebtRow,
   MemberPaymentHistoryItem,
+  MemberPaymentPayload,
+  MemberPaymentScope,
   PaymentCreateResult
 } from '../../../shared/types'
 
@@ -724,7 +734,21 @@ function buildTotals(
     total_paid,
     remaining_principal,
     total_delay_interest,
-    grand_total
+    grand_total,
+    extra_debts_total: 0,
+    general_grand_total: grand_total
+  }
+}
+
+function enrichTotalsWithExtraDebts(
+  totals: MemberDebtTableTotals,
+  extraDebts: MemberExtraDebtRow[]
+): MemberDebtTableTotals {
+  const extraSummary = summarizeExtraDebts(extraDebts)
+  return {
+    ...totals,
+    extra_debts_total: extraSummary.remaining_total,
+    general_grand_total: roundMoney(totals.grand_total + extraSummary.remaining_total)
   }
 }
 
@@ -745,9 +769,11 @@ export function getMemberDebtTable(partnerId: number, asOfDate?: string): Member
     amount: roundMoney(p.amount)
   }))
   const paymentBuckets = groupPaymentsByCalendarMonth(payments)
+  const extraDebts = listMemberExtraDebts(partnerId, reportDate, interestRate)
 
   const dues = loadMemberDues(partnerId)
   if (dues.length === 0) {
+    const totals = enrichTotalsWithExtraDebts(buildTotals([], paymentHistory), extraDebts)
     return {
       partner_id: partner.id,
       partner_no: partner.partner_no,
@@ -755,7 +781,8 @@ export function getMemberDebtTable(partnerId: number, asOfDate?: string): Member
       interest_rate: interestRate,
       as_of_date: reportDate,
       rows: [],
-      totals: buildTotals([], paymentHistory),
+      totals,
+      extra_debts: extraDebts,
       payment_history: paymentHistory
     }
   }
@@ -773,6 +800,8 @@ export function getMemberDebtTable(partnerId: number, asOfDate?: string): Member
 
   rows = applyPaymentDisplay(rows, paymentBuckets, interestRate)
 
+  const totals = enrichTotalsWithExtraDebts(buildTotals(rows, paymentHistory), extraDebts)
+
   return {
     partner_id: partner.id,
     partner_no: partner.partner_no,
@@ -780,7 +809,8 @@ export function getMemberDebtTable(partnerId: number, asOfDate?: string): Member
     interest_rate: interestRate,
     as_of_date: reportDate,
     rows,
-    totals: buildTotals(rows, paymentHistory),
+    totals,
+    extra_debts: extraDebts,
     payment_history: paymentHistory
   }
 }
@@ -822,19 +852,54 @@ export function deleteMemberDue(entryId: number): ManualLedgerDeleteResult {
   return deleteManualEntry(entryId)
 }
 
-export function createMemberPayment(payload: {
-  partner_id: number
-  payment_date: string
-  amount: number
-}): PaymentCreateResult {
-  return createPayment({
-    partner_id: payload.partner_id,
+export function createMemberPayment(payload: MemberPaymentPayload): PaymentCreateResult {
+  requireWriteAccess()
+
+  const scope: MemberPaymentScope = payload.payment_scope ?? 'GENERAL'
+  const partner = getDatabase()
+    .prepare('SELECT id, partner_no, full_name FROM partners WHERE id = ?')
+    .get(payload.partner_id) as
+    | { id: number; partner_no: string; full_name: string }
+    | undefined
+
+  if (!partner) throw new Error('Üye bulunamadı')
+
+  let result: PaymentCreateResult
+
+  if (scope === 'EXTRA_ONLY') {
+    result = createBarePayment({
+      partner_id: payload.partner_id,
+      payment_date: payload.payment_date,
+      amount: payload.amount,
+      payment_method: 'Nakit',
+      receipt_no: null,
+      description: null
+    })
+    applyExtraDebtPayment(payload.partner_id, result.payment_id, payload.amount)
+  } else {
+    result = createPayment({
+      partner_id: payload.partner_id,
+      payment_date: payload.payment_date,
+      amount: payload.amount,
+      payment_method: 'Nakit',
+      receipt_no: null,
+      description: null
+    })
+
+    if (scope === 'GENERAL' && result.unallocated_amount > EPSILON) {
+      applyExtraDebtPayment(payload.partner_id, result.payment_id, result.unallocated_amount)
+    }
+  }
+
+  createCashEntryFromMemberPayment({
+    payment_id: result.payment_id,
     payment_date: payload.payment_date,
     amount: payload.amount,
-    payment_method: 'Nakit',
-    receipt_no: null,
-    description: null
+    partner_no: partner.partner_no,
+    partner_name: partner.full_name
   })
+
+  return result
 }
 
 export function updateMemberPayment(
@@ -944,6 +1009,8 @@ export function deleteMemberPayment(
     })
 
     db.prepare('DELETE FROM payment_allocations WHERE payment_id = ?').run(paymentId)
+    reverseExtraDebtPayment(paymentId)
+    softDeleteCashEntryByPayment(paymentId)
   })()
 
   return { message: 'Ödeme kaydı silindi.' }

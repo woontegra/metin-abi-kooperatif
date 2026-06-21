@@ -69,6 +69,17 @@ export function IconChart({ size = 16, className }: IconProps): JSX.Element {
   )
 }
 
+export function IconLogout({ size = 16, className }: IconProps): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" className={className} aria-hidden>
+      <path
+        fill="currentColor"
+        d="M6 2H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3v1H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h3v1Zm7.3 3.7-1.4-1.4L15 8l-3.1 3.7 1.4 1.4L15.8 9H8V7h7.8l-2.5-3.3Z"
+      />
+    </svg>
+  )
+}
+
 export function IconSave({ size = 16, className }: IconProps): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" className={className} aria-hidden>

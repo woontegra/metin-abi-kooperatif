@@ -1,6 +1,11 @@
 import bcrypt from 'bcryptjs'
 import { getDatabase } from '../index'
 import { requireAdmin } from './auth'
+import {
+  hashSecurityAnswer,
+  requireSecurityAnswer,
+  resolveSecurityQuestion
+} from '../securityAnswer'
 import type {
   ChangePasswordPayload,
   User,
@@ -121,14 +126,27 @@ export function createUser(payload: UserCreatePayload): User {
   if (usernameExists(username)) throw new Error('Bu kullanıcı adı zaten kullanılıyor')
   validatePasswordPair(payload.password, payload.password_confirm)
 
+  const securityQuestion = resolveSecurityQuestion(
+    payload.security_question,
+    payload.security_question_custom
+  )
+  requireSecurityAnswer(payload.security_answer)
+  const securityAnswerHash = hashSecurityAnswer(payload.security_answer)
+
   const db = getDatabase()
   const passwordHash = bcrypt.hashSync(payload.password, SALT_ROUNDS)
 
   const result = db
     .prepare(
       `
-      INSERT INTO users (username, full_name, password_hash, role, is_active)
-      VALUES (@username, @full_name, @password_hash, @role, @is_active)
+      INSERT INTO users (
+        username, full_name, password_hash, role, is_active,
+        security_question, security_answer_hash, password_updated_at
+      )
+      VALUES (
+        @username, @full_name, @password_hash, @role, @is_active,
+        @security_question, @security_answer_hash, datetime('now', 'localtime')
+      )
     `
     )
     .run({
@@ -136,7 +154,9 @@ export function createUser(payload: UserCreatePayload): User {
       full_name: fullName,
       password_hash: passwordHash,
       role: payload.role,
-      is_active: payload.is_active ?? 1
+      is_active: payload.is_active ?? 1,
+      security_question: securityQuestion,
+      security_answer_hash: securityAnswerHash
     })
 
   return getUserById(Number(result.lastInsertRowid))!
@@ -217,6 +237,7 @@ export function changePassword(id: number, payload: ChangePasswordPayload): User
     `
     UPDATE users SET
       password_hash = @password_hash,
+      password_updated_at = datetime('now', 'localtime'),
       updated_at = datetime('now', 'localtime')
     WHERE id = @id
   `

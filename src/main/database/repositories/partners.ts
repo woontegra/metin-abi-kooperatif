@@ -159,7 +159,7 @@ export function listPartnersWithDebtBalance(filters: PartnerListFilters = {}): P
   return partners.map((partner) => {
     try {
       const report = getMemberDebtTable(partner.id)
-      const debtBalance = report.totals.grand_total
+      const debtBalance = report.totals.general_grand_total ?? report.totals.grand_total
       return {
         ...partner,
         balance: debtBalance,

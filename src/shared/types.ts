@@ -1334,6 +1334,7 @@ export interface AuthUser {
   username: string
   full_name: string
   role: UserRole
+  has_security_question: boolean
 }
 
 export interface User {
@@ -1347,14 +1348,20 @@ export interface User {
   updated_at: string
 }
 
-export interface InitialAdminPayload {
+export interface SecurityQuestionInput {
+  security_question: string
+  security_question_custom?: string | null
+  security_answer: string
+}
+
+export interface InitialAdminPayload extends SecurityQuestionInput {
   full_name: string
   username: string
   password: string
   password_confirm: string
 }
 
-export interface UserCreatePayload {
+export interface UserCreatePayload extends SecurityQuestionInput {
   full_name: string
   username: string
   role: UserRole
@@ -1381,6 +1388,26 @@ export interface ChangeOwnPasswordPayload {
   current_password: string
   password: string
   password_confirm: string
+}
+
+export interface ChangeOwnSecurityQuestionPayload extends SecurityQuestionInput {
+  current_password: string
+}
+
+export interface PasswordResetQuestionResult {
+  security_question: string
+}
+
+export interface ResetPasswordWithSecurityPayload {
+  username: string
+  security_answer: string
+  password: string
+  password_confirm: string
+}
+
+export interface OwnSecurityStatus {
+  has_security_question: boolean
+  security_question: string | null
 }
 
 /** Üye Borç Tablosu — sade kullanım sürümü */
@@ -1423,7 +1450,12 @@ export interface MemberDebtTableTotals {
   total_paid: number
   remaining_principal: number
   total_delay_interest: number
+  /** Kalan aidat borcu (ana borç + gecikme faizi) */
   grand_total: number
+  /** Kalan ek borç toplamı */
+  extra_debts_total: number
+  /** Aidat + ek borç genel toplamı */
+  general_grand_total: number
 }
 
 export interface MemberDebtTableReport {
@@ -1434,7 +1466,140 @@ export interface MemberDebtTableReport {
   as_of_date: string
   rows: MemberDebtTableRow[]
   totals: MemberDebtTableTotals
+  extra_debts: MemberExtraDebtRow[]
   payment_history: MemberPaymentHistoryItem[]
+}
+
+export type MemberExtraDebtType = 'NOTARY_NOTICE' | 'SEREFIYE' | 'OTHER'
+export type MemberPaymentScope = 'GENERAL' | 'AIDAT_ONLY' | 'EXTRA_ONLY'
+
+export interface MemberExtraDebtRow {
+  id: number
+  partner_id: number
+  debt_date: string
+  debt_type: MemberExtraDebtType
+  debt_type_label: string
+  description: string | null
+  amount: number
+  due_date: string | null
+  interest_enabled: number
+  interest_amount: number
+  paid_amount: number
+  remaining_amount: number
+  can_edit: boolean
+  can_delete: boolean
+}
+
+export interface MemberExtraDebtPayload {
+  partner_id: number
+  debt_date: string
+  debt_type: MemberExtraDebtType
+  amount: number
+  due_date?: string | null
+  interest_enabled: number
+  description?: string | null
+}
+
+export interface MemberExtraDebtUpdatePayload {
+  debt_date: string
+  debt_type: MemberExtraDebtType
+  amount: number
+  due_date?: string | null
+  interest_enabled: number
+  description?: string | null
+}
+
+export interface MemberPaymentPayload {
+  partner_id: number
+  payment_date: string
+  amount: number
+  payment_scope?: MemberPaymentScope
+}
+
+export type CashEntryType = 'INCOME' | 'EXPENSE'
+export type CashSourceType = 'MANUAL' | 'MEMBER_PAYMENT' | 'SYSTEM' | 'CARRY_FORWARD'
+
+export interface CashEntry {
+  id: number
+  entry_date: string
+  entry_type: CashEntryType
+  transaction_type: string
+  category: string
+  description: string | null
+  amount: number
+  signed_amount: number
+  source_type: CashSourceType
+  source_id: number | null
+  is_locked: number
+  running_balance: number
+  source_label: string
+  can_edit: boolean
+  can_delete: boolean
+}
+
+export interface CashEntryPayload {
+  entry_date: string
+  entry_type: CashEntryType
+  category: string
+  category_custom?: string | null
+  amount: number
+  description?: string | null
+}
+
+export interface CashEntryUpdatePayload extends CashEntryPayload {}
+
+export interface CashEntryFilters {
+  date_from?: string
+  date_to?: string
+  period_year?: number
+  period_month?: number
+  entry_type?: CashEntryType | ''
+  category?: string
+}
+
+export interface CashPeriodSummary {
+  period_year: number
+  period_month: number
+  period_label: string
+  opening_balance: number
+  period_income: number
+  period_expense: number
+  period_end_balance: number
+  is_closed: boolean
+}
+
+export interface CashClosePeriodResult {
+  status: 'success' | 'already_closed'
+  message: string
+  closing_balance: number
+  from_period_label: string
+  to_period_label: string
+  carry_forward_entry_id?: number
+}
+
+export interface CashPeriodClosedCheck {
+  is_closed: boolean
+  period_year: number
+  period_month: number
+  period_label: string
+}
+
+export interface CashSummary {
+  total_income: number
+  total_expense: number
+  balance: number
+  month_income: number
+  month_expense: number
+  month_net: number
+  period?: CashPeriodSummary
+}
+
+export interface CashExportData {
+  cooperative: CooperativeInfo
+  summary: CashSummary
+  entries: CashEntry[]
+  issue_date: string
+  filters: CashEntryFilters
 }
 
 export interface MemberDuePayload {

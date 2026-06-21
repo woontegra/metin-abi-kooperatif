@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import type { MemberDebtTableReport, MemberDebtTableRow, Partner } from '../../../shared/types'
+import type { MemberDebtTableReport, MemberDebtTableRow, MemberExtraDebtRow, Partner } from '../../../shared/types'
 import AddDueModal from '../../components/member/AddDueModal'
+import AddExtraDebtModal from '../../components/member/AddExtraDebtModal'
 import AddPaymentModal from '../../components/member/AddPaymentModal'
 import EditDueModal from '../../components/member/EditDueModal'
+import EditExtraDebtModal from '../../components/member/EditExtraDebtModal'
 import MemberDebtTablePrintPreviewModal from '../../components/member/MemberDebtTablePrintPreviewModal'
 import MemberDebtTableView from '../../components/member/MemberDebtTableView'
 import MemberInfoPanel from '../../components/member/MemberInfoPanel'
 import PartnerFormModal from '../partners/PartnerFormModal'
 import DataPanel from '../../components/ui/DataPanel'
+import { useAuth } from '../../context/AuthContext'
 
 const EXPORT_CANCEL_ERRORS = new Set(['Kayıt iptal edildi', 'Kayıt konumu seçilmedi'])
 
@@ -17,6 +20,7 @@ function isExportCancelled(error?: string): boolean {
 }
 
 export default function MemberDebtTablePage(): JSX.Element {
+  const { canWrite } = useAuth()
   const navigate = useNavigate()
   const { partnerId: routePartnerId } = useParams<{ partnerId?: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -29,8 +33,10 @@ export default function MemberDebtTablePage(): JSX.Element {
   const [error, setError] = useState('')
   const [showDueModal, setShowDueModal] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [showExtraDebtModal, setShowExtraDebtModal] = useState(false)
   const [showMemberModal, setShowMemberModal] = useState(false)
   const [editRow, setEditRow] = useState<MemberDebtTableRow | null>(null)
+  const [editExtraDebt, setEditExtraDebt] = useState<MemberExtraDebtRow | null>(null)
   const [showPrintPreview, setShowPrintPreview] = useState(false)
 
   const loadPartners = useCallback(async () => {
@@ -167,6 +173,22 @@ export default function MemberDebtTablePage(): JSX.Element {
     }
   }
 
+  const handleDeleteExtraDebt = async (row: MemberExtraDebtRow): Promise<void> => {
+    if (!row.can_delete) {
+      alert('Ödemesi olan ek borç kaydı silinemez.')
+      return
+    }
+    if (!confirm('Bu ek borç kaydı silinecek. Devam etmek istiyor musunuz?')) return
+
+    const res = await window.api.memberExtraDebts.delete(row.id, row.partner_id)
+    if (res.success) {
+      setSuccess(res.data?.message ?? 'Ek borç silindi.')
+      refresh()
+    } else {
+      alert(res.error ?? 'Ek borç silinemedi.')
+    }
+  }
+
   const handlePdf = async (): Promise<void> => {
     const id = requirePartner()
     if (!id) return
@@ -266,11 +288,25 @@ export default function MemberDebtTablePage(): JSX.Element {
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-accent"
+              className="btn btn-sm"
+              disabled={!canWrite}
               onClick={() => {
                 if (!requirePartner()) return
-                if (!report || report.rows.length === 0) {
-                  alert('Bu üyeye ödeme girebilmek için önce aidat kaydı ekleyin.')
+                setShowExtraDebtModal(true)
+              }}
+            >
+              Ek Borç Gir
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-accent"
+              disabled={!canWrite}
+              onClick={() => {
+                if (!requirePartner()) return
+                const hasDebt =
+                  (report?.rows.length ?? 0) > 0 || (report?.extra_debts?.length ?? 0) > 0
+                if (!hasDebt) {
+                  alert('Bu üyeye ödeme girebilmek için önce aidat veya ek borç kaydı ekleyin.')
                   return
                 }
                 setShowPaymentModal(true)
@@ -311,8 +347,11 @@ export default function MemberDebtTablePage(): JSX.Element {
         <MemberDebtTableView
           report={report}
           loading={loading}
-          onEditRow={handleEditRow}
-          onDeleteRow={handleDeleteRow}
+          canWrite={canWrite}
+          onEditRow={canWrite ? handleEditRow : undefined}
+          onDeleteRow={canWrite ? handleDeleteRow : undefined}
+          onEditExtraDebt={canWrite ? setEditExtraDebt : undefined}
+          onDeleteExtraDebt={canWrite ? handleDeleteExtraDebt : undefined}
         />
       </DataPanel>
 
@@ -335,6 +374,29 @@ export default function MemberDebtTablePage(): JSX.Element {
           onClose={() => setShowPaymentModal(false)}
           onSaved={() => {
             setSuccess('Ödeme kaydedildi.')
+            refresh()
+          }}
+        />
+      )}
+
+      {showExtraDebtModal && (
+        <AddExtraDebtModal
+          partners={partners}
+          initialPartnerId={partnerId ? Number(partnerId) : undefined}
+          onClose={() => setShowExtraDebtModal(false)}
+          onSaved={() => {
+            setSuccess('Ek borç kaydedildi.')
+            refresh()
+          }}
+        />
+      )}
+
+      {editExtraDebt && (
+        <EditExtraDebtModal
+          debt={editExtraDebt}
+          onClose={() => setEditExtraDebt(null)}
+          onSaved={() => {
+            setSuccess('Ek borç güncellendi.')
             refresh()
           }}
         />

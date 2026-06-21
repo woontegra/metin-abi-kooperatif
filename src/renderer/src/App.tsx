@@ -7,6 +7,7 @@ import SimpleDashboardPage from './pages/member/SimpleDashboardPage'
 import MemberDebtTablePage from './pages/member/MemberDebtTablePage'
 import SimpleMemberDetailPage from './pages/member/SimpleMemberDetailPage'
 import SimpleMembersPage from './pages/member/SimpleMembersPage'
+import CooperativeCashPage from './pages/cash/CooperativeCashPage'
 import PartnersPage from './pages/partners/PartnersPage'
 import PartnerDetailPage from './pages/partners/PartnerDetailPage'
 import AccrualsPage from './pages/accruals/AccrualsPage'
@@ -49,6 +50,7 @@ function AppRoutes(): JSX.Element {
           <Route path="uye-borc-tablosu/:partnerId?" element={<MemberDebtTablePage />} />
           <Route path="uyeler" element={<SimpleMembersPage />} />
           <Route path="uyeler/:id" element={<SimpleMemberDetailPage />} />
+          <Route path="kooperatif-kasasi" element={<CooperativeCashPage />} />
           <Route
             path="faiz-isletme"
             element={

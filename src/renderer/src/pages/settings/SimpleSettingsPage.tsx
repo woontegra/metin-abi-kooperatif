@@ -4,9 +4,16 @@ import type {
   AppSettingsAll,
   BackupInfo,
   ChangeOwnPasswordPayload,
+  ChangeOwnSecurityQuestionPayload,
   GeneralSettingsPayload
 } from '../../../../shared/types'
+import { SECURITY_QUESTION_CUSTOM } from '../../../../shared/securityQuestions'
 import { useAuth } from '../../context/AuthContext'
+import SecurityQuestionFields, {
+  EMPTY_SECURITY_QUESTION_FORM,
+  resolveInitialSecurityQuestion,
+  type SecurityQuestionFormValues
+} from '../../components/auth/SecurityQuestionFields'
 import UsersSection from '../../components/settings/UsersSection'
 import DataPanel from '../../components/ui/DataPanel'
 import type { AppLayoutContext } from '../../components/layout/AppLayout'
@@ -110,69 +117,192 @@ function CooperativeSection({
   )
 }
 
-function PasswordSection(): JSX.Element {
-  const [form, setForm] = useState<ChangeOwnPasswordPayload>({
+function PasswordSection({ onSecurityUpdated }: { onSecurityUpdated: () => void }): JSX.Element {
+  const [passwordForm, setPasswordForm] = useState<ChangeOwnPasswordPayload>({
     current_password: '',
     password: '',
     password_confirm: ''
   })
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [securityForm, setSecurityForm] = useState({
+    current_password: '',
+    ...EMPTY_SECURITY_QUESTION_FORM
+  })
+  const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
+  const [hasSecurityQuestion, setHasSecurityQuestion] = useState(true)
+  const [loadingSecurity, setLoadingSecurity] = useState(true)
+  const [savingPassword, setSavingPassword] = useState(false)
+  const [savingSecurity, setSavingSecurity] = useState(false)
+  const [passwordMessage, setPasswordMessage] = useState('')
+  const [passwordError, setPasswordError] = useState('')
+  const [securityMessage, setSecurityMessage] = useState('')
+  const [securityError, setSecurityError] = useState('')
 
-  const handleSave = async (): Promise<void> => {
-    setSaving(true)
-    setError('')
-    setMessage('')
-    const res = await window.api.auth.changeOwnPassword(form)
-    setSaving(false)
+  useEffect(() => {
+    let active = true
+    window.api.auth.getOwnSecurityStatus().then((res) => {
+      if (!active) return
+      setLoadingSecurity(false)
+      if (res.success && res.data) {
+        setHasSecurityQuestion(res.data.has_security_question)
+        setCurrentQuestion(res.data.security_question)
+        if (res.data.security_question) {
+          setSecurityForm((prev) => ({
+            ...prev,
+            ...resolveInitialSecurityQuestion(res.data!.security_question)
+          }))
+        }
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handlePasswordSave = async (): Promise<void> => {
+    setSavingPassword(true)
+    setPasswordError('')
+    setPasswordMessage('')
+    const res = await window.api.auth.changeOwnPassword(passwordForm)
+    setSavingPassword(false)
     if (res.success) {
-      setMessage('Şifreniz güncellendi.')
-      setForm({ current_password: '', password: '', password_confirm: '' })
+      setPasswordMessage('Şifreniz güncellendi.')
+      setPasswordForm({ current_password: '', password: '', password_confirm: '' })
     } else {
-      setError(res.error ?? 'Şifre güncellenemedi')
+      setPasswordError(res.error ?? 'Şifre güncellenemedi')
+    }
+  }
+
+  const handleSecuritySave = async (): Promise<void> => {
+    setSavingSecurity(true)
+    setSecurityError('')
+    setSecurityMessage('')
+    const payload: ChangeOwnSecurityQuestionPayload = {
+      current_password: securityForm.current_password,
+      security_question: securityForm.security_question,
+      security_question_custom: securityForm.security_question_custom,
+      security_answer: securityForm.security_answer
+    }
+    const res = await window.api.auth.changeOwnSecurityQuestion(payload)
+    setSavingSecurity(false)
+    if (res.success) {
+      setSecurityMessage('Güvenlik sorunuz güncellendi.')
+      setSecurityForm((prev) => ({
+        current_password: '',
+        ...resolveInitialSecurityQuestion(
+          securityForm.security_question === SECURITY_QUESTION_CUSTOM
+            ? securityForm.security_question_custom
+            : securityForm.security_question
+        )
+      }))
+      setHasSecurityQuestion(true)
+      setCurrentQuestion(
+        securityForm.security_question === SECURITY_QUESTION_CUSTOM
+          ? securityForm.security_question_custom.trim()
+          : securityForm.security_question
+      )
+      onSecurityUpdated()
+    } else {
+      setSecurityError(res.error ?? 'Güvenlik sorusu güncellenemedi')
     }
   }
 
   return (
-    <DataPanel title="Şifre Değiştir" subtitle="Giriş şifrenizi güncelleyin">
-      {error && <div className="alert alert-error">{error}</div>}
-      {message && <div className="alert alert-success">{message}</div>}
-      <div className="form-grid form-grid--2">
-        <div className="form-group form-group--wide">
-          <label>Mevcut Şifre</label>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={form.current_password}
-            onChange={(e) => setForm({ ...form, current_password: e.target.value })}
+    <>
+      {!loadingSecurity && !hasSecurityQuestion && (
+        <div className="settings-security-hint">
+          Şifre kurtarma için güvenlik sorunuzu tanımlayın.
+        </div>
+      )}
+
+      <DataPanel title="Şifre Değiştir" subtitle="Giriş şifrenizi güncelleyin">
+        {passwordError && <div className="alert alert-error">{passwordError}</div>}
+        {passwordMessage && <div className="alert alert-success">{passwordMessage}</div>}
+        <div className="form-grid form-grid--2">
+          <div className="form-group form-group--wide">
+            <label>Mevcut Şifre</label>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={passwordForm.current_password}
+              onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label>Yeni Şifre</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={passwordForm.password}
+              onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label>Yeni Şifre Tekrar</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={passwordForm.password_confirm}
+              onChange={(e) => setPasswordForm({ ...passwordForm, password_confirm: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={savingPassword}
+            onClick={handlePasswordSave}
+          >
+            {savingPassword ? 'Kaydediliyor...' : 'Şifreyi Güncelle'}
+          </button>
+        </div>
+      </DataPanel>
+
+      <DataPanel
+        title="Güvenlik Sorusu Değiştir"
+        subtitle={
+          currentQuestion
+            ? `Mevcut soru: ${currentQuestion}`
+            : 'Şifre kurtarma için güvenlik sorusu tanımlayın'
+        }
+      >
+        {securityError && <div className="alert alert-error">{securityError}</div>}
+        {securityMessage && <div className="alert alert-success">{securityMessage}</div>}
+        <div className="form-grid form-grid--2">
+          <div className="form-group form-group--wide">
+            <label>Mevcut Şifre</label>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={securityForm.current_password}
+              onChange={(e) =>
+                setSecurityForm({ ...securityForm, current_password: e.target.value })
+              }
+            />
+          </div>
+          <SecurityQuestionFields
+            values={{
+              security_question: securityForm.security_question,
+              security_question_custom: securityForm.security_question_custom,
+              security_answer: securityForm.security_answer
+            }}
+            onChange={(values: SecurityQuestionFormValues) =>
+              setSecurityForm({ ...securityForm, ...values })
+            }
           />
         </div>
-        <div className="form-group">
-          <label>Yeni Şifre</label>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-          />
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={savingSecurity}
+            onClick={handleSecuritySave}
+          >
+            {savingSecurity ? 'Kaydediliyor...' : 'Güvenlik Sorusunu Kaydet'}
+          </button>
         </div>
-        <div className="form-group">
-          <label>Yeni Şifre Tekrar</label>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={form.password_confirm}
-            onChange={(e) => setForm({ ...form, password_confirm: e.target.value })}
-          />
-        </div>
-      </div>
-      <div className="settings-actions">
-        <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={handleSave}>
-          {saving ? 'Kaydediliyor...' : 'Şifreyi Güncelle'}
-        </button>
-      </div>
-    </DataPanel>
+      </DataPanel>
+    </>
   )
 }
 
@@ -234,7 +364,7 @@ function BackupSettingsSection({
 }
 
 export default function SimpleSettingsPage(): JSX.Element {
-  const { canManageUsers } = useAuth()
+  const { canManageUsers, user, refreshSession } = useAuth()
   const [section, setSection] = useState<SettingsSection>('general')
   const [loading, setLoading] = useState(true)
   const [settings, setSettings] = useState<AppSettingsAll | null>(null)
@@ -273,6 +403,16 @@ export default function SimpleSettingsPage(): JSX.Element {
 
   return (
     <div className="settings-page simple-settings-page">
+      {user && !user.has_security_question && section !== 'password' && (
+        <div className="settings-security-hint settings-security-hint--page">
+          Şifre kurtarma için{' '}
+          <button type="button" className="settings-security-hint__link" onClick={() => setSection('password')}>
+            güvenlik sorunuzu tanımlayın
+          </button>
+          .
+        </div>
+      )}
+
       <div className="settings-page__layout">
         <nav className="settings-nav">
           {navItems.map((item) => (
@@ -295,7 +435,13 @@ export default function SimpleSettingsPage(): JSX.Element {
             />
           )}
           {section === 'users' && canManageUsers && <UsersSection />}
-          {section === 'password' && <PasswordSection />}
+          {section === 'password' && (
+            <PasswordSection
+              onSecurityUpdated={() => {
+                refreshSession()
+              }}
+            />
+          )}
           {section === 'backup' && (
             <BackupSettingsSection info={backupInfo} onRefresh={loadAll} />
           )}
