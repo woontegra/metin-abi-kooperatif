@@ -199,6 +199,8 @@ export function runMigrations(db: Database.Database): void {
   migrateExpenseAndWarningTypes(db)
   migratePaymentAllocationColumns(db)
   migrateInterestUniqueIndexExcludeDeleted(db)
+  migratePartnerSoftDelete(db)
+  migrateUserRoles(db)
   repairInterestDescriptions(db)
 }
 
@@ -489,6 +491,51 @@ function migrateInterestUniqueIndexExcludeDeleted(db: Database.Database): void {
   `)
 }
 
+function migratePartnerSoftDelete(db: Database.Database): void {
+  if (!columnExists(db, 'partners', 'is_deleted')) {
+    db.exec(`ALTER TABLE partners ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0`)
+  }
+  if (!columnExists(db, 'partners', 'deleted_at')) {
+    db.exec(`ALTER TABLE partners ADD COLUMN deleted_at TEXT`)
+  }
+  if (!columnExists(db, 'partners', 'deleted_reason')) {
+    db.exec(`ALTER TABLE partners ADD COLUMN deleted_reason TEXT`)
+  }
+}
+
+function migrateUserRoles(db: Database.Database): void {
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`)
+    .get() as { sql: string } | undefined
+
+  if (!row?.sql || row.sql.includes("'VIEWER'")) return
+
+  db.exec(`
+    CREATE TABLE users_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      full_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('ADMIN', 'STAFF', 'VIEWER')),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_login_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
+    INSERT INTO users_new (
+      id, username, full_name, password_hash, role, is_active, last_login_at, created_at, updated_at
+    )
+    SELECT
+      id, username, full_name, password_hash, role, is_active, last_login_at, created_at, updated_at
+    FROM users;
+
+    DROP TABLE users;
+    ALTER TABLE users_new RENAME TO users;
+    CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
+  `)
+}
+
 function seedDefaultSettings(db: Database.Database): void {
   const now = new Date()
   const defaults: Record<string, string> = {
@@ -508,7 +555,9 @@ function seedDefaultSettings(db: Database.Database): void {
     active_period_year: String(now.getFullYear()),
     backup_folder: '',
     last_backup_date: '',
-    last_backup_file: ''
+    last_backup_file: '',
+    monthly_interest_rate: '5',
+    use_end_of_month_due: '1'
   }
 
   const insert = db.prepare(

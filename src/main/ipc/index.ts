@@ -1,4 +1,4 @@
-import type { IpcMain, BrowserWindow } from 'electron'
+import { BrowserWindow, type IpcMain } from 'electron'
 import type {
   ApiResult,
   AccrualBulkPayload,
@@ -40,6 +40,7 @@ import type {
   OpenDebtSummaryRow,
   UnpaidDebitRow,
   DashboardStats,
+  DashboardSummary,
   LedgerEntry,
   InterestGroupDetail,
   Partner,
@@ -76,11 +77,16 @@ import type {
   UserCreatePayload,
   UserUpdatePayload,
   ChangePasswordPayload,
+  ChangeOwnPasswordPayload,
   DemoDataStatus,
   DemoDataResult,
   ManualLedgerEntryPayload,
   ManualLedgerCreateResult,
   ManualLedgerDeleteResult,
+  MemberDebtTableReport,
+  MemberDuePayload,
+  MemberDueUpdatePayload,
+  SimpleSettingsPayload,
   LedgerCanEditResult,
   LedgerListFilters,
   LedgerListItem
@@ -100,6 +106,10 @@ import * as accrualsRepo from '../database/repositories/accruals'
 import * as partnersRepo from '../database/repositories/partners'
 import * as ledgerRepo from '../database/repositories/ledger'
 import * as settingsRepo from '../database/repositories/settings'
+import * as memberDebtTableRepo from '../database/repositories/memberDebtTable'
+import { getDashboardSummary } from '../database/repositories/dashboard'
+import { exportMemberDebtTableExcel } from '../services/memberDebtTableExport'
+import { getMemberDebtTablePrintHtml } from '../services/memberDebtTableExportService'
 
 function wrap<T>(fn: () => T): ApiResult<T> {
   try {
@@ -125,6 +135,10 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle('auth:getSession', () => wrap((): AuthUser | null => authRepo.getSession()))
 
+  ipcMain.handle('auth:changeOwnPassword', (_event, payload: ChangeOwnPasswordPayload) =>
+    wrap(() => authRepo.changeOwnPassword(payload))
+  )
+
   ipcMain.handle('users:list', () => wrap((): User[] => usersRepo.listUsers()))
 
   ipcMain.handle('users:create', (_event, payload: UserCreatePayload) =>
@@ -149,6 +163,18 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle('partners:list', (_event, filters: PartnerListFilters) =>
     wrap(() => partnersRepo.listPartners(filters))
+  )
+
+  ipcMain.handle('partners:listWithDebtBalance', (_event, filters: PartnerListFilters) =>
+    wrap(() => partnersRepo.listPartnersWithDebtBalance(filters))
+  )
+
+  ipcMain.handle('partners:getDeletePreview', (_event, id: number) =>
+    wrap(() => partnersRepo.getPartnerDeletePreview(id))
+  )
+
+  ipcMain.handle('partners:delete', (_event, id: number) =>
+    wrap(() => partnersRepo.deletePartner(id))
   )
 
   ipcMain.handle('partners:get', (_event, id: number) =>
@@ -239,8 +265,66 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
     wrap(() => settingsRepo.getActivePeriod())
   )
 
+  ipcMain.handle('settings:getSimple', () =>
+    wrap((): SimpleSettingsPayload => settingsRepo.getSimpleSettings())
+  )
+
+  ipcMain.handle('settings:updateSimple', (_event, payload: SimpleSettingsPayload) =>
+    wrap((): SimpleSettingsPayload => settingsRepo.updateSimpleSettings(payload))
+  )
+
+  ipcMain.handle('memberDebtTable:get', (_event, partnerId: number) =>
+    wrap((): MemberDebtTableReport => memberDebtTableRepo.getMemberDebtTable(partnerId))
+  )
+
+  ipcMain.handle('memberDebtTable:defaultDueDate', (_event, year: number, month: number) =>
+    wrap((): string => memberDebtTableRepo.defaultDueDateForPeriod(year, month))
+  )
+
+  ipcMain.handle('memberDebtTable:createDue', (_event, payload: MemberDuePayload) =>
+    wrap((): ManualLedgerCreateResult => memberDebtTableRepo.createMemberDue(payload))
+  )
+
+  ipcMain.handle(
+    'memberDebtTable:updateDue',
+    (_event, entryId: number, partnerId: number, payload: MemberDueUpdatePayload) =>
+      wrap((): void => memberDebtTableRepo.updateMemberDue(entryId, partnerId, payload))
+  )
+
+  ipcMain.handle('memberDebtTable:deleteDue', (_event, entryId: number) =>
+    wrap((): ManualLedgerDeleteResult => memberDebtTableRepo.deleteMemberDue(entryId))
+  )
+
+  ipcMain.handle(
+    'memberDebtTable:createPayment',
+    (_event, payload: { partner_id: number; payment_date: string; amount: number }) =>
+      wrap((): PaymentCreateResult => memberDebtTableRepo.createMemberPayment(payload))
+  )
+
+  ipcMain.handle(
+    'memberDebtTable:updatePayment',
+    (
+      _event,
+      paymentId: number,
+      partnerId: number,
+      payload: { payment_date: string; amount: number }
+    ) => wrap((): void => memberDebtTableRepo.updateMemberPayment(paymentId, partnerId, payload))
+  )
+
+  ipcMain.handle('memberDebtTable:deletePayment', (_event, paymentId: number, partnerId: number) =>
+    wrap((): { message: string } => memberDebtTableRepo.deleteMemberPayment(paymentId, partnerId))
+  )
+
+  ipcMain.handle('memberDebtTable:getPrintHtml', (_event, partnerId: number) =>
+    wrap((): { html: string } => ({ html: getMemberDebtTablePrintHtml(partnerId) }))
+  )
+
   ipcMain.handle('dashboard:stats', () =>
     wrap((): DashboardStats => settingsRepo.getDashboardStats())
+  )
+
+  ipcMain.handle('dashboard:getSummary', () =>
+    wrap((): DashboardSummary => getDashboardSummary())
   )
 
   ipcMain.handle(
@@ -436,6 +520,17 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
     }
   })
 
+  ipcMain.handle('backup:selectBackupFolder', async (event) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const folder = await backupRepo.selectBackupFolder(win)
+      return { success: true, data: { folder } } satisfies ApiResult<{ folder: string }>
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Bilinmeyen hata'
+      return { success: false, error: message }
+    }
+  })
+
   ipcMain.handle('backup:selectBackupFile', async (event) => {
     try {
       const win = BrowserWindow.fromWebContents(event.sender)
@@ -598,4 +693,49 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
       }
     }
   )
+
+  ipcMain.handle('documents:createMemberDebtTablePdf', async (_event, partnerId: number) => {
+    try {
+      const data = await documentsService.createMemberDebtTablePdf(partnerId)
+      return { success: true, data } satisfies ApiResult<DocumentPdfResult>
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Bilinmeyen hata'
+      return { success: false, error: message }
+    }
+  })
+
+  ipcMain.handle('documents:saveMemberDebtTablePdf', async (event, partnerId: number) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const data = await documentsService.saveMemberDebtTablePdf(win, partnerId)
+      return { success: true, data } satisfies ApiResult<DocumentPdfResult>
+    } catch (error) {
+      console.error('[memberDebtPdf] PDF oluşturma hatası:', error)
+      const message = error instanceof Error ? error.message : 'Bilinmeyen hata'
+      return { success: false, error: message }
+    }
+  })
+
+  ipcMain.handle('documents:printMemberDebtTable', async (_event, partnerId: number) => {
+    try {
+      const data = await documentsService.printMemberDebtTable(partnerId)
+      return { success: true, data } satisfies ApiResult<DocumentPdfResult>
+    } catch (error) {
+      console.error('[memberDebtPrint] Yazdırma hatası:', error)
+      const message = error instanceof Error ? error.message : 'Bilinmeyen hata'
+      return { success: false, error: message }
+    }
+  })
+
+  ipcMain.handle('reports:exportMemberDebtTableExcel', async (event, partnerId: number) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const data = await exportMemberDebtTableExcel(win, partnerId)
+      return { success: true, data }
+    } catch (error) {
+      console.error('[memberDebtExcel] Excel oluşturma hatası:', error)
+      const message = error instanceof Error ? error.message : 'Bilinmeyen hata'
+      return { success: false, error: message }
+    }
+  })
 }

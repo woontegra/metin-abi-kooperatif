@@ -6,6 +6,7 @@ import {
   IconFileText,
   IconPercent,
   IconSave,
+  IconSettings,
   IconUserPlus,
   IconWallet
 } from '../ui/icons'
@@ -17,7 +18,8 @@ const iconMap = {
   percent: IconPercent,
   'file-text': IconFileText,
   chart: IconChart,
-  save: IconSave
+  save: IconSave,
+  settings: IconSettings
 } as const
 
 export default function RibbonBar(): JSX.Element {
@@ -31,7 +33,7 @@ export default function RibbonBar(): JSX.Element {
           const Icon = iconMap[action.icon as keyof typeof iconMap] ?? IconUserPlus
           return (
             <button
-              key={action.path}
+              key={action.label}
               type="button"
               className="ribbon-btn"
               onClick={() => navigate(action.path)}

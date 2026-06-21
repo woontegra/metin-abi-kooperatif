@@ -12,6 +12,7 @@ import type {
   OpenDebtListFilters,
   OpenDebtSummaryRow,
   DashboardStats,
+  DashboardSummary,
   InterestPolicy,
   InterestPreviewResult,
   InterestRunDetail,
@@ -37,6 +38,8 @@ import type {
   PartnerInterestCleanupResult,
   Partner,
   PartnerInput,
+  PartnerDeletePreview,
+  PartnerDeleteResult,
   PartnerListFilters,
   PartnerPaymentBalance,
   PaymentCreatePayload,
@@ -86,11 +89,16 @@ import type {
   UserCreatePayload,
   UserUpdatePayload,
   ChangePasswordPayload,
+  ChangeOwnPasswordPayload,
   DemoDataStatus,
   DemoDataResult,
   ManualLedgerEntryPayload,
   ManualLedgerCreateResult,
   ManualLedgerDeleteResult,
+  MemberDebtTableReport,
+  MemberDuePayload,
+  MemberDueUpdatePayload,
+  SimpleSettingsPayload,
   LedgerCanEditResult,
   LedgerListFilters,
   LedgerListItem,
@@ -105,7 +113,9 @@ const api = {
     login: (username: string, password: string): Promise<ApiResult<AuthUser>> =>
       ipcRenderer.invoke('auth:login', username, password),
     logout: (): Promise<ApiResult<void>> => ipcRenderer.invoke('auth:logout'),
-    getSession: (): Promise<ApiResult<AuthUser | null>> => ipcRenderer.invoke('auth:getSession')
+    getSession: (): Promise<ApiResult<AuthUser | null>> => ipcRenderer.invoke('auth:getSession'),
+    changeOwnPassword: (payload: ChangeOwnPasswordPayload): Promise<ApiResult<void>> =>
+      ipcRenderer.invoke('auth:changeOwnPassword', payload)
   },
   users: {
     list: (): Promise<ApiResult<User[]>> => ipcRenderer.invoke('users:list'),
@@ -125,6 +135,12 @@ const api = {
   partners: {
     list: (filters?: PartnerListFilters): Promise<ApiResult<Partner[]>> =>
       ipcRenderer.invoke('partners:list', filters ?? {}),
+    listWithDebtBalance: (filters?: PartnerListFilters): Promise<ApiResult<Partner[]>> =>
+      ipcRenderer.invoke('partners:listWithDebtBalance', filters ?? {}),
+    getDeletePreview: (id: number): Promise<ApiResult<PartnerDeletePreview>> =>
+      ipcRenderer.invoke('partners:getDeletePreview', id),
+    delete: (id: number): Promise<ApiResult<PartnerDeleteResult>> =>
+      ipcRenderer.invoke('partners:delete', id),
     get: (id: number): Promise<ApiResult<Partner>> => ipcRenderer.invoke('partners:get', id),
     create: (input: PartnerInput): Promise<ApiResult<Partner>> =>
       ipcRenderer.invoke('partners:create', input),
@@ -279,8 +295,47 @@ const api = {
     getDataInfo: (): Promise<ApiResult<DataInfo>> => ipcRenderer.invoke('settings:getDataInfo'),
     getActivePeriod: (): Promise<ApiResult<ActivePeriod>> =>
       ipcRenderer.invoke('settings:getActivePeriod'),
+    getSimple: (): Promise<ApiResult<SimpleSettingsPayload>> =>
+      ipcRenderer.invoke('settings:getSimple'),
+    updateSimple: (payload: SimpleSettingsPayload): Promise<ApiResult<SimpleSettingsPayload>> =>
+      ipcRenderer.invoke('settings:updateSimple', payload),
     update: (partial: Partial<Settings>): Promise<ApiResult<Settings>> =>
       ipcRenderer.invoke('settings:update', partial)
+  },
+  memberDebtTable: {
+    get: (partnerId: number): Promise<ApiResult<MemberDebtTableReport>> =>
+      ipcRenderer.invoke('memberDebtTable:get', partnerId),
+    defaultDueDate: (year: number, month: number): Promise<ApiResult<string>> =>
+      ipcRenderer.invoke('memberDebtTable:defaultDueDate', year, month),
+    createDue: (payload: MemberDuePayload): Promise<ApiResult<ManualLedgerCreateResult>> =>
+      ipcRenderer.invoke('memberDebtTable:createDue', payload),
+    updateDue: (
+      entryId: number,
+      partnerId: number,
+      payload: MemberDueUpdatePayload
+    ): Promise<ApiResult<void>> =>
+      ipcRenderer.invoke('memberDebtTable:updateDue', entryId, partnerId, payload),
+    deleteDue: (entryId: number): Promise<ApiResult<ManualLedgerDeleteResult>> =>
+      ipcRenderer.invoke('memberDebtTable:deleteDue', entryId),
+    createPayment: (payload: {
+      partner_id: number
+      payment_date: string
+      amount: number
+    }): Promise<ApiResult<PaymentCreateResult>> =>
+      ipcRenderer.invoke('memberDebtTable:createPayment', payload),
+    updatePayment: (
+      paymentId: number,
+      partnerId: number,
+      payload: { payment_date: string; amount: number }
+    ): Promise<ApiResult<void>> =>
+      ipcRenderer.invoke('memberDebtTable:updatePayment', paymentId, partnerId, payload),
+    deletePayment: (
+      paymentId: number,
+      partnerId: number
+    ): Promise<ApiResult<{ message: string }>> =>
+      ipcRenderer.invoke('memberDebtTable:deletePayment', paymentId, partnerId),
+    getPrintHtml: (partnerId: number): Promise<ApiResult<{ html: string }>> =>
+      ipcRenderer.invoke('memberDebtTable:getPrintHtml', partnerId)
   },
   interestPolicies: {
     list: (): Promise<ApiResult<InterestPolicy[]>> =>
@@ -301,12 +356,16 @@ const api = {
       ipcRenderer.invoke('interestPolicies:createForYears', payload)
   },
   dashboard: {
-    stats: (): Promise<ApiResult<DashboardStats>> => ipcRenderer.invoke('dashboard:stats')
+    stats: (): Promise<ApiResult<DashboardStats>> => ipcRenderer.invoke('dashboard:stats'),
+    getSummary: (): Promise<ApiResult<DashboardSummary>> =>
+      ipcRenderer.invoke('dashboard:getSummary')
   },
   backup: {
     getInfo: (): Promise<ApiResult<BackupInfo>> => ipcRenderer.invoke('backup:getInfo'),
     createBackup: (targetFolder?: string): Promise<ApiResult<BackupCreateResult>> =>
       ipcRenderer.invoke('backup:createBackup', targetFolder),
+    selectBackupFolder: (): Promise<ApiResult<{ folder: string }>> =>
+      ipcRenderer.invoke('backup:selectBackupFolder'),
     validateBackupFile: (filePath: string): Promise<ApiResult<BackupValidateResult>> =>
       ipcRenderer.invoke('backup:validateBackupFile', filePath),
     selectBackupFile: (): Promise<ApiResult<BackupValidateResult>> =>
@@ -338,6 +397,8 @@ const api = {
       filters: PartnerDebtScheduleFilters
     ): Promise<ApiResult<ReportExportResult>> =>
       ipcRenderer.invoke('reports:exportPartnerDebtScheduleExcel', filters),
+    exportMemberDebtTableExcel: (partnerId: number): Promise<ApiResult<ReportExportResult>> =>
+      ipcRenderer.invoke('reports:exportMemberDebtTableExcel', partnerId),
     exportExcel: (
       reportType: ReportType,
       filters: ReportFilters
@@ -366,7 +427,13 @@ const api = {
     printPartnerDebtSchedule: (
       filters: PartnerDebtScheduleFilters
     ): Promise<ApiResult<DocumentPdfResult>> =>
-      ipcRenderer.invoke('documents:printPartnerDebtSchedule', filters)
+      ipcRenderer.invoke('documents:printPartnerDebtSchedule', filters),
+    createMemberDebtTablePdf: (partnerId: number): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:createMemberDebtTablePdf', partnerId),
+    saveMemberDebtTablePdf: (partnerId: number): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:saveMemberDebtTablePdf', partnerId),
+    printMemberDebtTable: (partnerId: number): Promise<ApiResult<DocumentPdfResult>> =>
+      ipcRenderer.invoke('documents:printMemberDebtTable', partnerId)
   }
 }
 

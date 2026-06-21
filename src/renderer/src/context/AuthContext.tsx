@@ -6,13 +6,24 @@ const REMEMBER_USERNAME_KEY = 'kat_remember_username'
 export type AuthPhase = 'loading' | 'setup' | 'login' | 'app'
 
 export function roleLabel(role: UserRole): string {
-  return role === 'ADMIN' ? 'Yönetici' : 'Personel'
+  switch (role) {
+    case 'ADMIN':
+      return 'Yönetici'
+    case 'STAFF':
+      return 'İşlem Yetkilisi'
+    case 'VIEWER':
+      return 'Sadece Görüntüleme'
+    default:
+      return role
+  }
 }
 
 interface AuthContextValue {
   phase: AuthPhase
   user: AuthUser | null
   isAdmin: boolean
+  canManageInterest: boolean
+  canManageUsers: boolean
   rememberedUsername: string
   login: (username: string, password: string, remember: boolean) => Promise<void>
   logout: () => Promise<void>
@@ -106,6 +117,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
       phase,
       user,
       isAdmin: user?.role === 'ADMIN',
+      canManageInterest: user?.role === 'ADMIN',
+      canManageUsers: user?.role === 'ADMIN',
       rememberedUsername,
       login,
       logout,

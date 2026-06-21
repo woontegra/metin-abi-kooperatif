@@ -4,8 +4,10 @@ import * as paymentsRepo from './payments'
 import * as partnersRepo from './partners'
 import * as reportsRepo from './reports'
 import { partnerDebtSchedule } from './partnerDebtSchedule'
+import { getMemberDebtTable } from './memberDebtTable'
 import type {
   CooperativeInfo,
+  MemberDebtTablePdfData,
   PartnerDebtScheduleFilters,
   PartnerDebtSchedulePdfData,
   PartnerLedgerFilters,
@@ -89,6 +91,21 @@ export function getPartnerDebtSchedulePdfData(
       address: partner.address
     },
     report: partnerDebtSchedule(filters),
+    issue_date: new Date().toISOString().slice(0, 10)
+  }
+}
+
+export function getMemberDebtTablePdfData(partnerId: number): MemberDebtTablePdfData {
+  const partner = partnersRepo.getPartnerById(partnerId)
+  if (!partner) throw new Error('Üye bulunamadı')
+
+  return {
+    cooperative: getCooperativeInfo(),
+    partner: {
+      partner_no: partner.partner_no,
+      full_name: partner.full_name
+    },
+    report: getMemberDebtTable(partnerId),
     issue_date: new Date().toISOString().slice(0, 10)
   }
 }

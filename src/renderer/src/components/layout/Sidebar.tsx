@@ -1,7 +1,11 @@
 import { NavLink } from 'react-router-dom'
-import { navGroups } from '../../config/navigation'
+import { getNavGroupsForRole } from '../../config/navigation'
+import { useAuth } from '../../context/AuthContext'
 
 export default function Sidebar(): JSX.Element {
+  const { user } = useAuth()
+  const groups = getNavGroupsForRole(user?.role)
+
   return (
     <aside className="sidebar">
       <div className="sidebar__module-title">
@@ -10,7 +14,7 @@ export default function Sidebar(): JSX.Element {
       </div>
 
       <nav className="sidebar__nav">
-        {navGroups.map((group) => (
+        {groups.map((group) => (
           <div key={group.title} className="sidebar__group">
             <div className="sidebar__group-title">{group.title}</div>
             {group.items.map((item) => (

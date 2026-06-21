@@ -7,7 +7,8 @@ import type {
   DashboardStats,
   DataInfo,
   GeneralSettingsPayload,
-  Settings
+  Settings,
+  SimpleSettingsPayload
 } from '../../../shared/types'
 
 const SETTING_KEYS = [
@@ -27,7 +28,9 @@ const SETTING_KEYS = [
   'active_period_year',
   'backup_folder',
   'last_backup_date',
-  'last_backup_file'
+  'last_backup_file',
+  'monthly_interest_rate',
+  'use_end_of_month_due'
 ] as const
 
 function readSettingsMap(): Record<string, string> {
@@ -208,4 +211,34 @@ export function getDashboardStats(): DashboardStats {
     total_collected_this_month: collected.total,
     overdue_count: overdue.length
   }
+}
+
+export function getSimpleSettings(): SimpleSettingsPayload {
+  const s = getSettings()
+  return {
+    cooperative_name: s.cooperative_name?.trim() || '',
+    monthly_interest_rate: Number(s.monthly_interest_rate) || 5,
+    last_payment_day: Number(s.last_payment_day) || 28,
+    use_end_of_month_due: s.use_end_of_month_due !== '0'
+  }
+}
+
+export function updateSimpleSettings(payload: SimpleSettingsPayload): SimpleSettingsPayload {
+  const rate = Number(payload.monthly_interest_rate)
+  if (!Number.isFinite(rate) || rate < 0) {
+    throw new Error('Geçerli bir faiz oranı girin')
+  }
+  const day = Number(payload.last_payment_day)
+  if (!Number.isFinite(day) || day < 1 || day > 28) {
+    throw new Error('Son ödeme günü 1-28 arasında olmalıdır')
+  }
+
+  writeSettings({
+    cooperative_name: payload.cooperative_name?.trim() ?? '',
+    monthly_interest_rate: String(rate),
+    last_payment_day: String(Math.round(day)),
+    use_end_of_month_due: payload.use_end_of_month_due ? '1' : '0'
+  })
+
+  return getSimpleSettings()
 }

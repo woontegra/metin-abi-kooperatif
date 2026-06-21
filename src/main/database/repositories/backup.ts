@@ -24,7 +24,27 @@ const REQUIRED_TABLES = [
 
 function formatTimestamp(date = new Date()): string {
   const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}-${pad(date.getMinutes())}`
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`
+}
+
+function backupFileName(date = new Date()): string {
+  return `ss-19-mayis-kooperatif-yedek-${formatTimestamp(date)}.db`
+}
+
+async function pickBackupFolder(
+  window: BrowserWindow | null,
+  title = 'Yedek Klasörü Seçin'
+): Promise<string> {
+  const result = await dialog.showOpenDialog(window ?? undefined, {
+    title,
+    properties: ['openDirectory', 'createDirectory']
+  })
+
+  if (result.canceled || result.filePaths.length === 0) {
+    throw new Error('Klasör seçilmedi')
+  }
+
+  return result.filePaths[0]
 }
 
 export function formatFileSize(bytes: number): string {
@@ -75,6 +95,7 @@ export function getBackupInfo(): BackupInfo {
     database_path: dbPath,
     database_size: fileStats.size,
     database_size_label: formatFileSize(fileStats.size),
+    backup_folder: settings.backup_folder || '—',
     last_backup_date: settings.last_backup_date || 'Henüz yedek alınmadı',
     last_backup_file: settings.last_backup_file || '—',
     user_data_path: app.getPath('userData'),
@@ -147,20 +168,30 @@ export async function createBackup(
   targetFolder?: string
 ): Promise<BackupCreateResult> {
   let folder = targetFolder?.trim()
+  const settings = getSettings()
+  const savedFolder = settings.backup_folder?.trim()
 
   if (!folder) {
-    const result = await dialog.showOpenDialog(window ?? undefined, {
-      title: 'Yedek Klasörü Seçin',
-      properties: ['openDirectory', 'createDirectory']
-    })
-    if (result.canceled || result.filePaths.length === 0) {
-      throw new Error('Klasör seçilmedi')
+    if (savedFolder && existsSync(savedFolder)) {
+      folder = savedFolder
+    } else if (savedFolder) {
+      await dialog.showMessageBox(window ?? undefined, {
+        type: 'warning',
+        title: 'Yedekleme Klasörü',
+        message: 'Kayıtlı yedekleme klasörü bulunamadı. Lütfen yeni bir yedekleme klasörü seçin.',
+        buttons: ['Tamam']
+      })
     }
-    folder = result.filePaths[0]
   }
 
-  const fileName = `kooperatif-aidat-yedek-${formatTimestamp()}.db`
-  const targetPath = join(folder, fileName)
+  if (!folder) {
+    folder = await pickBackupFolder(
+      window,
+      savedFolder ? 'Yeni Yedek Klasörü Seçin' : 'Yedek Klasörü Seçin'
+    )
+  }
+
+  const targetPath = join(folder, backupFileName())
 
   try {
     const fileSize = await backupDatabaseToPath(targetPath)
@@ -185,6 +216,12 @@ export async function createBackup(
     }
     throw error
   }
+}
+
+export async function selectBackupFolder(window: BrowserWindow | null): Promise<string> {
+  const folder = await pickBackupFolder(window, 'Yedekleme Klasörünü Seçin')
+  updateSettings({ backup_folder: folder })
+  return folder
 }
 
 export async function selectBackupFile(window: BrowserWindow | null): Promise<BackupValidateResult> {

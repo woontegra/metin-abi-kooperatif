@@ -2,10 +2,15 @@ import type { BrowserWindow } from 'electron'
 import {
   getPartnerDebtSchedulePdfData,
   getPartnerLedgerPdfData,
-  getPaymentReceiptData
+  getPaymentReceiptData,
+  getMemberDebtTablePdfData
 } from '../database/repositories/documents'
 import type { DocumentPdfResult, PartnerDebtScheduleFilters, PartnerLedgerFilters } from '../../shared/types'
-import { buildPartnerDebtScheduleDoc, buildPartnerLedgerDoc, buildPaymentReceiptDoc } from './documentPdf'
+import { buildPartnerDebtScheduleDoc, buildPartnerLedgerDoc, buildPaymentReceiptDoc, buildMemberDebtTableDoc } from './documentPdf'
+import {
+  printMemberDebtTableExport,
+  saveMemberDebtTablePdfExport
+} from './memberDebtTableExportService'
 import {
   cleanupTempFile,
   formatPdfMoney,
@@ -170,6 +175,48 @@ export async function printPartnerDebtSchedule(
   } finally {
     setTimeout(() => cleanupTempFile(tempPath), 5000)
   }
+}
+
+function memberDebtTableFileName(partnerNo: string): string {
+  const date = new Date().toISOString().slice(0, 10)
+  return `uye-borc-tablosu-${sanitizeFileToken(partnerNo)}-${date}.pdf`
+}
+
+async function buildMemberDebtTablePdf(partnerId: number): Promise<{
+  buffer: Buffer
+  defaultFileName: string
+}> {
+  const data = getMemberDebtTablePdfData(partnerId)
+  const doc = buildMemberDebtTableDoc(data)
+  const buffer = await generatePdfBuffer(doc)
+  return {
+    buffer,
+    defaultFileName: memberDebtTableFileName(data.partner.partner_no)
+  }
+}
+
+export async function createMemberDebtTablePdf(partnerId: number): Promise<DocumentPdfResult> {
+  let tempPath: string | null = null
+  try {
+    const { buffer, defaultFileName } = await buildMemberDebtTablePdf(partnerId)
+    tempPath = writeTempPdf(buffer, 'member-debt-table')
+    return { file_path: tempPath, default_file_name: defaultFileName }
+  } catch (error) {
+    cleanupTempFile(tempPath)
+    throw error
+  }
+}
+
+export async function saveMemberDebtTablePdf(
+  window: BrowserWindow | null,
+  partnerId: number
+): Promise<DocumentPdfResult> {
+  return saveMemberDebtTablePdfExport(window, partnerId)
+}
+
+export async function printMemberDebtTable(partnerId: number): Promise<DocumentPdfResult> {
+  const result = await printMemberDebtTableExport(partnerId)
+  return { file_path: '', default_file_name: result.default_file_name }
 }
 
 export { formatPdfMoney }

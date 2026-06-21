@@ -25,12 +25,12 @@ export default function DashboardPage(): JSX.Element {
           setPeriodLabel(formatMonthYear(now.getMonth() + 1, now.getFullYear()))
         }
       })
-      .catch(() => setError('Dashboard verileri yüklenemedi'))
+      .catch(() => setError('Yönetim paneli verileri yüklenemedi'))
       .finally(() => setLoading(false))
   }, [])
 
   if (loading) {
-    return <div className="page-loading">Dashboard yükleniyor...</div>
+    return <div className="page-loading">Yönetim paneli yükleniyor...</div>
   }
 
   return (

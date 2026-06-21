@@ -80,6 +80,17 @@ export function IconSave({ size = 16, className }: IconProps): JSX.Element {
   )
 }
 
+export function IconSettings({ size = 16, className }: IconProps): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" className={className} aria-hidden>
+      <path
+        fill="currentColor"
+        d="M8 1.5a1 1 0 0 1 .9.6l.3.8 1 .3a1 1 0 0 1 .6 1.3l-.3.9.6.6.9-.3a1 1 0 0 1 1.3.6l.3 1a1 1 0 0 1-.6 1.3l-.9.3.3.9a1 1 0 0 1-1.3.6l-1-.3-.6.6.3.9a1 1 0 0 1-.6 1.3l-.8.3a1 1 0 0 1-1.3-.6l-.3-.9-.6-.6-.9.3a1 1 0 0 1-1.3-.6l-.3-1a1 1 0 0 1 .6-1.3l.9-.3-.3-.9a1 1 0 0 1 1.3-.6l1 .3.6-.6-.3-.9A1 1 0 0 1 6.2 3l1-.3.3-.8A1 1 0 0 1 8 1.5Zm0 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"
+      />
+    </svg>
+  )
+}
+
 export function IconUsers({ size = 16, className }: IconProps): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" className={className} aria-hidden>
@@ -117,7 +128,8 @@ const ribbonIconMap = {
   percent: IconPercent,
   'file-text': IconFileText,
   chart: IconChart,
-  save: IconSave
+  save: IconSave,
+  settings: IconSettings
 } as const
 
 export function RibbonIcon({ name, size = 20 }: { name: keyof typeof ribbonIconMap; size?: number }): JSX.Element {

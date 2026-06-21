@@ -16,6 +16,7 @@ import {
   interestStatusClass,
   isApplicableInterestStatus
 } from '../../components/interest/historicalInterestUi'
+import { entityNoLabel, entityPlural, entitySingular } from '../../utils/entityLabels'
 import { formatDate, formatMoney, formatPeriod, todayISO } from '../../utils/format'
 
 function buildDefaultDescription(startDate: string, endDate: string, rate: number): string {
@@ -166,7 +167,7 @@ export default function InterestPage(): JSX.Element {
     const confirmMsg = [
       `${formatDate(startDate)} - ${formatDate(endDate)} aralığında aylık %${monthlyRate} faiz uygulanacak.`,
       previewSummary
-        ? `Ortak: ${previewSummary.partner_count} | Borç: ${previewSummary.debt_count} | Faiz: ${formatMoney(previewSummary.total_interest)}`
+        ? `${entitySingular}: ${previewSummary.partner_count} | Borç: ${previewSummary.debt_count} | Faiz: ${formatMoney(previewSummary.total_interest)}`
         : 'Önizleme yapılmadı; sistem kayıtları hesaplayarak uygulayacak.',
       '',
       'Devam edilsin mi?'
@@ -230,7 +231,7 @@ export default function InterestPage(): JSX.Element {
         <div className="alert alert-success">{success || applyResult?.message}</div>
       )}
 
-      <DataPanel title="Faiz Kararı ve Uygulama" subtitle="Tüm ortaklar için geçerli faiz kararı">
+      <DataPanel title="Faiz Kararı ve Uygulama" subtitle={`Tüm ${entityPlural.toLowerCase()} için geçerli faiz kararı`}>
         <p className="settings-hint">
           Tarih aralığı ve aylık faiz oranını kaydedin, ardından önizleyip faizi uygulayın. Faiz
           yalnızca ana borca hesaplanır; ödemeler dikkate alınır.
@@ -320,7 +321,7 @@ export default function InterestPage(): JSX.Element {
           <EmptyState message="Henüz faiz kararı kaydı yok. Kaydet ile ilk kararı oluşturun." compact />
         ) : (
           <div className="table-wrap table-wrap--compact">
-            <table className="data-table">
+            <table className="data-table interest-policies-table">
               <thead>
                 <tr>
                   <th>Başlangıç Tarihi</th>
@@ -328,7 +329,7 @@ export default function InterestPage(): JSX.Element {
                   <th className="text-right">Aylık Faiz Oranı</th>
                   <th>Durum</th>
                   <th>Açıklama</th>
-                  <th>İşlem</th>
+                  <th className="text-right interest-policies-table__actions-col">İşlem</th>
                 </tr>
               </thead>
               <tbody>
@@ -341,8 +342,8 @@ export default function InterestPage(): JSX.Element {
                       <StatusBadge active={policy.is_active === 1} />
                     </td>
                     <td className="cell-ellipsis">{policy.decision_description || '—'}</td>
-                    <td>
-                      <div className="settings-row-actions">
+                    <td className="interest-policies-table__actions-cell">
+                      <div className="interest-policy-row-actions">
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -381,7 +382,7 @@ export default function InterestPage(): JSX.Element {
       ) : summary ? (
         <>
           <div className="interest-summary-grid interest-summary-grid--compact">
-            <StatPanel label="Faiz uygulanacak ortak" value={summary.partner_count} />
+            <StatPanel label={`Faiz uygulanacak ${entitySingular.toLowerCase()}`} value={summary.partner_count} />
             <StatPanel label="Faiz uygulanacak borç" value={summary.debt_count} variant="accent" />
             <StatPanel
               label="Toplam ana borç"
@@ -400,7 +401,7 @@ export default function InterestPage(): JSX.Element {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Ortak No</th>
+                      <th>{entityNoLabel}</th>
                       <th>Ad Soyad / Ünvan</th>
                       <th>Borç Dönemi</th>
                       <th>Son Ödeme Tarihi</th>
@@ -457,7 +458,7 @@ export default function InterestPage(): JSX.Element {
                   <th>Uygulama Tarihi</th>
                   <th>Tarih Aralığı</th>
                   <th className="text-right">Aylık Oran</th>
-                  <th className="text-right">Ortak</th>
+                  <th className="text-right">{entitySingular}</th>
                   <th className="text-right">Borç</th>
                   <th className="text-right">Toplam Ana Borç</th>
                   <th className="text-right">Toplam Faiz</th>

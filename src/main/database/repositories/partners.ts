@@ -1,5 +1,12 @@
 import { getDatabase } from '../index'
-import type { Partner, PartnerInput, PartnerListFilters } from '../../../shared/types'
+import { getMemberDebtTable } from './memberDebtTable'
+import type {
+  Partner,
+  PartnerDeletePreview,
+  PartnerDeleteResult,
+  PartnerInput,
+  PartnerListFilters
+} from '../../../shared/types'
 
 const balanceSubquery = `
   COALESCE((
@@ -15,7 +22,7 @@ export function listPartners(filters: PartnerListFilters = {}): Partner[] {
   let sql = `
     SELECT p.*, ${balanceSubquery} AS balance
     FROM partners p
-    WHERE 1=1
+    WHERE COALESCE(p.is_deleted, 0) = 0
   `
   const params: Record<string, unknown> = {}
 
@@ -43,7 +50,7 @@ export function getPartnerById(id: number): Partner | undefined {
   const db = getDatabase()
   return db
     .prepare(
-      `SELECT p.*, ${balanceSubquery} AS balance FROM partners p WHERE p.id = ?`
+      `SELECT p.*, ${balanceSubquery} AS balance FROM partners p WHERE p.id = ? AND COALESCE(p.is_deleted, 0) = 0`
     )
     .get(id) as Partner | undefined
 }
@@ -145,6 +152,118 @@ export function updatePartner(id: number, input: PartnerInput): Partner {
   const partner = getPartnerById(id)
   if (!partner) throw new Error('Ortak bulunamadı')
   return partner
+}
+
+export function listPartnersWithDebtBalance(filters: PartnerListFilters = {}): Partner[] {
+  const partners = listPartners(filters)
+  return partners.map((partner) => {
+    try {
+      const report = getMemberDebtTable(partner.id)
+      const debtBalance = report.totals.grand_total
+      return {
+        ...partner,
+        balance: debtBalance,
+        debt_balance: debtBalance
+      }
+    } catch {
+      return {
+        ...partner,
+        balance: 0,
+        debt_balance: 0
+      }
+    }
+  })
+}
+
+export function getPartnerDeletePreview(partnerId: number): PartnerDeletePreview {
+  const db = getDatabase()
+  const partner = getPartnerById(partnerId)
+  if (!partner) throw new Error('Üye bulunamadı')
+
+  const dueRow = db
+    .prepare(
+      `
+      SELECT COUNT(*) AS count
+      FROM ledger_entries
+      WHERE partner_id = @partner_id
+        AND COALESCE(is_deleted, 0) = 0
+        AND entry_type IN ('Geçmiş Aidat Borcu', 'Aidat Borcu')
+    `
+    )
+    .get({ partner_id: partnerId }) as { count: number }
+
+  const paymentRow = db
+    .prepare(
+      `
+      SELECT COUNT(*) AS count
+      FROM payments
+      WHERE partner_id = @partner_id
+        AND COALESCE(is_cancelled, 0) = 0
+    `
+    )
+    .get({ partner_id: partnerId }) as { count: number }
+
+  const dueCount = dueRow.count
+  const paymentCount = paymentRow.count
+
+  return {
+    due_count: dueCount,
+    payment_count: paymentCount,
+    has_records: dueCount + paymentCount > 0
+  }
+}
+
+export function deletePartner(partnerId: number): PartnerDeleteResult {
+  const db = getDatabase()
+  const partner = getPartnerById(partnerId)
+  if (!partner) throw new Error('Üye bulunamadı')
+
+  const reason = 'Üye silme'
+  const deletedAt = new Date().toISOString()
+
+  db.transaction(() => {
+    db.prepare(
+      `
+      UPDATE ledger_entries
+      SET is_deleted = 1,
+          deleted_at = @deleted_at,
+          deleted_reason = @reason
+      WHERE partner_id = @partner_id
+        AND COALESCE(is_deleted, 0) = 0
+    `
+    ).run({
+      partner_id: partnerId,
+      deleted_at: deletedAt,
+      reason
+    })
+
+    db.prepare(
+      `
+      UPDATE payments
+      SET is_cancelled = 1
+      WHERE partner_id = @partner_id
+        AND COALESCE(is_cancelled, 0) = 0
+    `
+    ).run({ partner_id: partnerId })
+
+    db.prepare(
+      `
+      UPDATE partners
+      SET is_deleted = 1,
+          deleted_at = @deleted_at,
+          deleted_reason = @reason,
+          is_active = 0,
+          updated_at = datetime('now', 'localtime')
+      WHERE id = @partner_id
+    `
+    ).run({
+      partner_id: partnerId,
+      deleted_at: deletedAt,
+      reason
+    })
+  })()
+
+  return { message: 'Üye silindi.' }
 }
 
 export function deactivatePartner(id: number): Partner {

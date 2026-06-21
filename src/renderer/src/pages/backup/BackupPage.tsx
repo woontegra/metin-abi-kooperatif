@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import type { BackupInfo, BackupLog } from '../../../../shared/types'
 import type { AppLayoutContext } from '../../components/layout/AppLayout'
-import DataPanel from '../../components/ui/DataPanel'
+import { entitySingular } from '../../utils/entityLabels'
 import EmptyState from '../../components/ui/EmptyState'
 import StatPanel from '../../components/ui/StatPanel'
 import { formatDateTime, formatFileSize } from '../../utils/format'
@@ -23,6 +23,7 @@ export default function BackupPage(): JSX.Element {
   const [logs, setLogs] = useState<BackupLog[]>([])
   const [loading, setLoading] = useState(true)
   const [backingUp, setBackingUp] = useState(false)
+  const [changingFolder, setChangingFolder] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -50,11 +51,27 @@ export default function BackupPage(): JSX.Element {
     setBackingUp(false)
 
     if (res.success && res.data) {
-      setMessage(`Yedekleme tamamlandı: ${res.data.file_path}`)
+      setMessage(`Yedek oluşturuldu: ${res.data.file_path}`)
       reloadSettings()
       loadData()
     } else if (res.error !== 'Klasör seçilmedi') {
       setError(res.error ?? 'Yedekleme başarısız')
+    }
+  }
+
+  const handleChangeBackupFolder = async (): Promise<void> => {
+    setChangingFolder(true)
+    setError('')
+    setMessage('')
+    const res = await window.api.backup.selectBackupFolder()
+    setChangingFolder(false)
+
+    if (res.success && res.data) {
+      setMessage(`Yedekleme klasörü güncellendi: ${res.data.folder}`)
+      reloadSettings()
+      loadData()
+    } else if (res.error !== 'Klasör seçilmedi') {
+      setError(res.error ?? 'Yedekleme klasörü seçilemedi')
     }
   }
 
@@ -110,7 +127,7 @@ export default function BackupPage(): JSX.Element {
       <div className="backup-page__grid">
         <DataPanel title="Veri Durumu" subtitle="Mevcut veritabanı özeti">
           <div className="stat-stack stat-stack--compact">
-            <StatPanel label="Toplam Ortak" value={info.partner_count} />
+            <StatPanel label={`Toplam ${entitySingular}`} value={info.partner_count} />
             <StatPanel label="Cari Hareket" value={info.ledger_entry_count} />
             <StatPanel label="Veritabanı Boyutu" value={info.database_size_label} />
           </div>
@@ -123,6 +140,14 @@ export default function BackupPage(): JSX.Element {
               <span className="detail-field__label">Program Veri Klasörü</span>
               <span className="detail-field__value cell-mono">{info.user_data_path}</span>
             </div>
+            <div className="detail-field detail-field--wide">
+              <span className="detail-field__label">Yedekleme Klasörü</span>
+              <span className="detail-field__value cell-mono">
+                {info.backup_folder && info.backup_folder !== '—'
+                  ? info.backup_folder
+                  : 'Henüz seçilmedi'}
+              </span>
+            </div>
             <div className="detail-field">
               <span className="detail-field__label">Son Yedekleme Tarihi</span>
               <span className="detail-field__value">{formatDateTime(info.last_backup_date)}</span>
@@ -134,20 +159,28 @@ export default function BackupPage(): JSX.Element {
           </div>
         </DataPanel>
 
-        <DataPanel title="Manuel Yedek Al" subtitle="Veritabanını seçtiğiniz klasöre kopyalayın">
+        <DataPanel title="Manuel Yedek Al" subtitle="Veritabanını kayıtlı klasöre kopyalayın">
           <p className="settings-hint">
             Yedek dosyası otomatik olarak{' '}
-            <span className="cell-mono">kooperatif-aidat-yedek-YYYY-MM-DD-HH-mm.db</span> adıyla
-            kaydedilir.
+            <span className="cell-mono">ss-19-mayis-kooperatif-yedek-YYYY-MM-DD-HHmm.db</span> adıyla
+            kaydedilir. İlk yedeklemede klasör seçilir; sonraki yedeklemeler aynı klasöre alınır.
           </p>
           <div className="settings-form__actions">
             <button
               type="button"
               className="btn btn-primary"
               onClick={handleCreateBackup}
-              disabled={backingUp || restoring}
+              disabled={backingUp || changingFolder || restoring}
             >
               {backingUp ? 'Yedekleniyor...' : 'Yedek Al'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleChangeBackupFolder}
+              disabled={backingUp || changingFolder || restoring}
+            >
+              {changingFolder ? 'Klasör Seçiliyor...' : 'Yedekleme Klasörünü Değiştir'}
             </button>
           </div>
         </DataPanel>

@@ -1,5 +1,5 @@
 import type { TDocumentDefinitions } from 'pdfmake/interfaces'
-import type { PartnerLedgerPdfData, PartnerDebtSchedulePdfData, PaymentReceiptData } from '../../shared/types'
+import type { PartnerLedgerPdfData, PartnerDebtSchedulePdfData, PaymentReceiptData, MemberDebtTablePdfData } from '../../shared/types'
 import { APP_SUBTITLE, DEVELOPER_CREDIT } from '../../shared/branding'
 import { amountToTurkishWords } from './amountWords'
 import { formatPdfMoney } from './pdfEngine'
@@ -399,6 +399,115 @@ export function buildPartnerDebtScheduleDoc(data: PartnerDebtSchedulePdfData): T
         layout: 'lightHorizontalLines'
       },
       footerNote()
+    ]
+  }
+}
+
+export function buildMemberDebtTableDoc(data: MemberDebtTablePdfData): TDocumentDefinitions {
+  const { cooperative, partner, report, issue_date } = data
+  const headers = [
+    'Aylar',
+    'Aylık Aidat',
+    'Faiz Oranı',
+    'Son Ödeme',
+    'Ödeme Tarihi',
+    'Ödenen Tutar',
+    'Kalan Aidat',
+    'Kalan Borç',
+    'Aylık Faiz',
+    'Gecikme Ay',
+    'Gecikme Faizi'
+  ]
+
+  const body: unknown[][] = [
+    headers.map((h) => ({ text: h, style: 'tableHeader' })),
+    ...report.rows.map((row) => [
+      row.period_label,
+      { text: formatPdfMoney(row.monthly_due), alignment: 'right' },
+      { text: `%${row.interest_rate}`, alignment: 'right' },
+      formatDateTr(row.due_date),
+      formatDateTr(row.payment_date),
+      { text: row.paid_amount > 0 ? formatPdfMoney(row.paid_amount) : '—', alignment: 'right' },
+      { text: formatPdfMoney(row.remaining_due), alignment: 'right' },
+      { text: formatPdfMoney(row.running_debt), alignment: 'right' },
+      { text: formatPdfMoney(row.monthly_interest), alignment: 'right' },
+      { text: String(row.delay_month_count), alignment: 'right' },
+      { text: formatPdfMoney(row.delay_interest), alignment: 'right' }
+    ]),
+    [
+      { text: 'TOPLAM', bold: true },
+      { text: formatPdfMoney(report.totals.total_due), alignment: 'right', bold: true },
+      '',
+      '',
+      '',
+      { text: formatPdfMoney(report.totals.total_paid), alignment: 'right', bold: true },
+      { text: formatPdfMoney(report.totals.remaining_principal), alignment: 'right', bold: true },
+      { text: formatPdfMoney(report.totals.grand_total), alignment: 'right', bold: true },
+      '',
+      '',
+      { text: formatPdfMoney(report.totals.total_delay_interest), alignment: 'right', bold: true }
+    ]
+  ]
+
+  return {
+    pageSize: 'A4',
+    pageOrientation: 'landscape',
+    pageMargins: [20, 20, 20, 20],
+    defaultStyle: { font: 'Roboto', fontSize: 7, color: '#111111' },
+    styles: {
+      coopName: { fontSize: 12, bold: true, margin: [0, 0, 0, 2] },
+      title: { fontSize: 12, bold: true, alignment: 'center', margin: [0, 6, 0, 6] },
+      label: { bold: true, color: '#333333' },
+      muted: { color: '#555555', fontSize: 9 },
+      tableHeader: { bold: true, fillColor: '#eeeeee', fontSize: 6 },
+      footer: { fontSize: 8, color: '#666666' }
+    },
+    content: [
+      ...cooperativeHeader(cooperative),
+      { text: 'Üye Borç Tablosu', style: 'title' },
+      {
+        columns: [
+          {
+            width: '50%',
+            stack: [
+              { text: [{ text: 'Üye No: ', style: 'label' }, partner.partner_no] },
+              { text: [{ text: 'Ad Soyad: ', style: 'label' }, partner.full_name] }
+            ]
+          },
+          {
+            width: '50%',
+            stack: [
+              { text: [{ text: 'Rapor Tarihi: ', style: 'label' }, formatDateTr(issue_date)] },
+              { text: [{ text: 'Faiz Oranı: ', style: 'label' }, `%${report.interest_rate}`] }
+            ]
+          }
+        ],
+        margin: [0, 0, 0, 8]
+      },
+      {
+        table: {
+          headerRows: 1,
+          widths: ['8%', '9%', '7%', '9%', '9%', '8%', '9%', '9%', '8%', '7%', '9%'],
+          body
+        },
+        layout: 'lightHorizontalLines'
+      },
+      {
+        text: `Genel Toplam Borç: ${formatPdfMoney(report.totals.grand_total)}`,
+        bold: true,
+        margin: [0, 8, 0, 0]
+      },
+      ...(report.payment_history.length > 0
+        ? [
+            { text: 'Ödeme Geçmişi', bold: true, margin: [0, 10, 0, 4] },
+            {
+              ul: report.payment_history.map(
+                (payment) =>
+                  `${formatDateTr(payment.payment_date)} — ${formatPdfMoney(payment.amount)}`
+              )
+            }
+          ]
+        : [])
     ]
   }
 }

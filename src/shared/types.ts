@@ -65,7 +65,11 @@ export interface Partner {
   notes: string | null
   created_at: string
   updated_at: string
+  is_deleted?: number
+  deleted_at?: string | null
+  deleted_reason?: string | null
   balance?: number
+  debt_balance?: number
 }
 
 export interface PartnerInput {
@@ -86,6 +90,16 @@ export interface PartnerInput {
 export interface PartnerListFilters {
   search?: string
   is_active?: number | null
+}
+
+export interface PartnerDeletePreview {
+  due_count: number
+  payment_count: number
+  has_records: boolean
+}
+
+export interface PartnerDeleteResult {
+  message: string
 }
 
 export interface Accrual {
@@ -793,6 +807,8 @@ export interface Settings {
   backup_folder: string
   last_backup_date: string
   last_backup_file: string
+  monthly_interest_rate: string
+  use_end_of_month_due: string
 }
 
 export interface GeneralSettingsPayload {
@@ -867,6 +883,7 @@ export interface BackupInfo {
   database_path: string
   database_size: number
   database_size_label: string
+  backup_folder: string
   last_backup_date: string
   last_backup_file: string
   user_data_path: string
@@ -908,6 +925,60 @@ export interface DashboardStats {
   total_receivable: number
   total_collected_this_month: number
   overdue_count: number
+}
+
+export interface DashboardDebtorRow {
+  partnerId: number
+  partnerNo: string
+  name: string
+  remainingPrincipal: number
+  remainingInterest: number
+  totalDebt: number
+}
+
+export interface DashboardRecentPaymentRow {
+  id: number
+  date: string
+  partnerNo: string
+  partnerName: string
+  amount: number
+}
+
+export type DashboardPeriodFilter =
+  | 'this_month'
+  | 'last_month'
+  | 'last_3_months'
+  | 'last_12_months'
+  | 'this_year'
+
+export interface DashboardPeriodSummary {
+  enteredDue: number
+  collectedPayment: number
+  payerCount: number
+  newlyDebtorMembers: number
+  closedDebtAmount: number
+  remainingDebtChange: number
+}
+
+export interface DashboardMonthlySummaryRow {
+  year: number
+  month: number
+  label: string
+  enteredDue: number
+  collectedPayment: number
+  periodBalance: number
+}
+
+export interface DashboardSummary {
+  totalMembers: number
+  totalPrincipal: number
+  totalPaid: number
+  totalRemainingDebt: number
+  activePeriodLabel: string
+  periodSummaries: Record<DashboardPeriodFilter, DashboardPeriodSummary>
+  topDebtors: DashboardDebtorRow[]
+  recentPayments: DashboardRecentPaymentRow[]
+  monthlySummary: DashboardMonthlySummaryRow[]
 }
 
 export interface ApiResult<T = void> {
@@ -1256,7 +1327,7 @@ export type ReportFilters =
   | PartnerLedgerFilters
   | PartnerDebtScheduleFilters
 
-export type UserRole = 'ADMIN' | 'STAFF'
+export type UserRole = 'ADMIN' | 'STAFF' | 'VIEWER'
 
 export interface AuthUser {
   id: number
@@ -1305,3 +1376,108 @@ export interface ChangePasswordPayload {
   password: string
   password_confirm: string
 }
+
+export interface ChangeOwnPasswordPayload {
+  current_password: string
+  password: string
+  password_confirm: string
+}
+
+/** Üye Borç Tablosu — sade kullanım sürümü */
+export interface MemberPaymentHistoryItem {
+  payment_id: number
+  payment_date: string
+  amount: number
+}
+
+export interface MemberPaymentUpdatePayload {
+  payment_date: string
+  amount: number
+}
+
+export interface MemberDebtTableRow {
+  ledger_entry_id: number
+  period_label: string
+  period_month: number
+  period_year: number
+  monthly_due: number
+  interest_rate: number
+  due_date: string
+  /** Ödeme tarihleri (virgülle ayrılmış veya tek tarih) */
+  payment_date: string | null
+  /** Kullanıcının girdiği gerçek ödeme tutarı (o ay) */
+  paid_amount: number
+  remaining_due: number
+  running_debt: number
+  monthly_interest: number
+  delay_month_count: number
+  delay_interest: number
+  can_edit: boolean
+  can_delete: boolean
+  is_payment_only?: boolean
+}
+
+export interface MemberDebtTableTotals {
+  total_due: number
+  /** Gerçek ödeme toplamı (payments tablosu) */
+  total_paid: number
+  remaining_principal: number
+  total_delay_interest: number
+  grand_total: number
+}
+
+export interface MemberDebtTableReport {
+  partner_id: number
+  partner_no: string
+  full_name: string
+  interest_rate: number
+  as_of_date: string
+  rows: MemberDebtTableRow[]
+  totals: MemberDebtTableTotals
+  payment_history: MemberPaymentHistoryItem[]
+}
+
+export interface MemberDuePayload {
+  partner_id: number
+  period_year: number
+  period_month: number
+  amount: number
+  due_date: string
+  description?: string | null
+}
+
+export interface MemberDueUpdatePayload {
+  period_year: number
+  period_month: number
+  amount: number
+  due_date: string
+  description?: string | null
+}
+
+export interface SimpleSettingsPayload {
+  cooperative_name: string
+  monthly_interest_rate: number
+  last_payment_day: number
+  use_end_of_month_due: boolean
+}
+
+export interface MemberDebtTablePdfData {
+  cooperative: CooperativeInfo
+  partner: {
+    partner_no: string
+    full_name: string
+  }
+  report: MemberDebtTableReport
+  issue_date: string
+}
+
+/** Önizleme, yazdır, PDF ve Excel için ortak borç tablosu verisi */
+export interface MemberDebtTableExportData {
+  cooperative: CooperativeInfo
+  partner: {
+    partner_no: string
+    full_name: string
+  }
+  report: MemberDebtTableReport
+}
+

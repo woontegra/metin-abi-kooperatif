@@ -1,6 +1,6 @@
 import type { InterestRunDetail } from '../../../../shared/types'
+import { entitySingular } from '../../utils/entityLabels'
 import { formatDate, formatMoney, formatPeriod } from '../../utils/format'
-import DataPanel from '../ui/DataPanel'
 import EmptyState from '../ui/EmptyState'
 
 interface InterestRunDetailModalProps {
@@ -13,67 +13,90 @@ export default function InterestRunDetailModal({
   onClose
 }: InterestRunDetailModalProps): JSX.Element {
   const { run, policy, items } = detail
+  const periodLabel = formatPeriod(run.period_year, run.period_month)
+  const policyText = policy
+    ? `${formatDate(policy.start_date)} — ${formatDate(policy.end_date)} | %${policy.monthly_rate}`
+    : '—'
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>
-            Faiz İşlem Detayı — {formatPeriod(run.period_year, run.period_month)}
-          </h3>
-          <button type="button" className="btn btn-sm" onClick={onClose}>
-            Kapat
-          </button>
-        </div>
-        <div className="modal-body">
-          <div className="detail-grid">
-            <div className="detail-field">
-              <span className="detail-field__label">Hesaplama Tarihi</span>
-              <span className="detail-field__value">{formatDate(run.calculation_date)}</span>
+      <div
+        className="modal interest-run-detail-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="interest-run-detail-modal__header">
+          <div className="interest-run-detail-modal__header-main">
+            <div className="interest-run-detail-modal__title-row">
+              <h3 className="interest-run-detail-modal__title">Faiz İşlem Detayı</h3>
+              <span className="interest-run-detail-modal__period-badge">{periodLabel}</span>
+              <button type="button" className="btn btn-sm" onClick={onClose}>
+                Kapat
+              </button>
             </div>
-            <div className="detail-field">
-              <span className="detail-field__label">Faiz Oranı</span>
-              <span className="detail-field__value">%{run.interest_rate}</span>
+            <p className="interest-run-detail-modal__subtitle">
+              İşlenen gecikme faizi özeti ve satır detayları
+            </p>
+          </div>
+        </header>
+
+        <div className="modal-body interest-run-detail-modal__body">
+          <div className="interest-run-detail-modal__summary">
+            <div className="interest-run-detail-modal__summary-card">
+              <span className="interest-run-detail-modal__summary-label">Hesaplama Tarihi</span>
+              <span className="interest-run-detail-modal__summary-value">
+                {formatDate(run.calculation_date)}
+              </span>
             </div>
-            <div className="detail-field">
-              <span className="detail-field__label">Ortak Sayısı</span>
-              <span className="detail-field__value">{run.affected_partner_count}</span>
+            <div className="interest-run-detail-modal__summary-card">
+              <span className="interest-run-detail-modal__summary-label">Faiz Oranı</span>
+              <span className="interest-run-detail-modal__summary-value">%{run.interest_rate}</span>
             </div>
-            <div className="detail-field">
-              <span className="detail-field__label">Toplam Ana Borç</span>
-              <span className="detail-field__value money debit">
+            <div className="interest-run-detail-modal__summary-card">
+              <span className="interest-run-detail-modal__summary-label">{entitySingular} Sayısı</span>
+              <span className="interest-run-detail-modal__summary-value">
+                {run.affected_partner_count}
+              </span>
+            </div>
+            <div className="interest-run-detail-modal__summary-card interest-run-detail-modal__summary-card--debit">
+              <span className="interest-run-detail-modal__summary-label">Toplam Ana Borç</span>
+              <span className="interest-run-detail-modal__summary-value money debit">
                 {formatMoney(run.total_principal)}
               </span>
             </div>
-            <div className="detail-field">
-              <span className="detail-field__label">Toplam Faiz</span>
-              <span className="detail-field__value money debit">
+            <div className="interest-run-detail-modal__summary-card interest-run-detail-modal__summary-card--debit">
+              <span className="interest-run-detail-modal__summary-label">Toplam Faiz</span>
+              <span className="interest-run-detail-modal__summary-value money debit">
                 {formatMoney(run.total_interest)}
               </span>
             </div>
-            <div className="detail-field detail-field--wide">
-              <span className="detail-field__label">Politika</span>
-              <span className="detail-field__value">
-                {policy
-                  ? `${formatDate(policy.start_date)} — ${formatDate(policy.end_date)} | %${policy.monthly_rate}`
-                  : '—'}
-              </span>
-            </div>
-            <div className="detail-field detail-field--wide">
-              <span className="detail-field__label">Açıklama</span>
-              <span className="detail-field__value">{run.description || '—'}</span>
+          </div>
+
+          <div className="interest-run-detail-modal__info">
+            <div className="interest-run-detail-modal__info-title">İşlem Bilgisi</div>
+            <div className="interest-run-detail-modal__info-rows">
+              <div className="interest-run-detail-modal__info-row">
+                <span className="interest-run-detail-modal__info-label">Politika</span>
+                <span className="interest-run-detail-modal__info-value">{policyText}</span>
+              </div>
+              <div className="interest-run-detail-modal__info-row">
+                <span className="interest-run-detail-modal__info-label">Açıklama</span>
+                <span className="interest-run-detail-modal__info-value">
+                  {run.description || '—'}
+                </span>
+              </div>
             </div>
           </div>
 
-          <DataPanel title="İşlenen Faiz Satırları" noPadding>
+          <section className="interest-run-detail-modal__table-section">
+            <h4 className="interest-run-detail-modal__table-title">İşlenen Faiz Satırları</h4>
             {items.length === 0 ? (
               <EmptyState message="Detay satırı bulunamadı." compact />
             ) : (
-              <div className="table-wrap table-wrap--compact">
-                <table className="data-table">
+              <div className="interest-run-detail-modal__table-wrap">
+                <table className="data-table interest-run-detail-modal__table">
                   <thead>
                     <tr>
-                      <th>Ortak</th>
+                      <th>{entitySingular}</th>
                       <th>Tahakkuk Dönemi</th>
                       <th className="text-right">Ana Borç</th>
                       <th className="text-right">Kalan Borç</th>
@@ -84,29 +107,42 @@ export default function InterestRunDetailModal({
                   <tbody>
                     {items.map((item) => (
                       <tr key={item.ledger_entry_id}>
-                        <td>
-                          {item.partner_no} — {item.full_name}
+                        <td className="interest-run-detail-modal__partner-cell">
+                          <span className="interest-run-detail-modal__partner-no">
+                            {item.partner_no}
+                          </span>
+                          <span className="interest-run-detail-modal__partner-sep"> — </span>
+                          <span className="interest-run-detail-modal__partner-name">
+                            {item.full_name}
+                          </span>
                         </td>
                         <td>
                           {formatPeriod(item.accrual_period_year, item.accrual_period_month)}
                         </td>
-                        <td className="money debit">{formatMoney(item.principal_amount)}</td>
-                        <td className="money debit">{formatMoney(item.remaining_principal)}</td>
+                        <td className="text-right money debit">
+                          {formatMoney(item.principal_amount)}
+                        </td>
+                        <td className="text-right money debit">
+                          {formatMoney(item.remaining_principal)}
+                        </td>
                         <td className="text-right">%{item.interest_rate}</td>
-                        <td className="money debit">{formatMoney(item.interest_amount)}</td>
+                        <td className="text-right money debit">
+                          {formatMoney(item.interest_amount)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </DataPanel>
+          </section>
         </div>
-        <div className="modal-footer">
+
+        <footer className="modal-footer interest-run-detail-modal__footer">
           <button type="button" className="btn btn-primary" onClick={onClose}>
             Tamam
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   )

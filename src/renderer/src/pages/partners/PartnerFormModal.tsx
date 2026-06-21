@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Partner, PartnerInput } from '../../../../shared/types'
+import { SIMPLIFIED_UI } from '../../../../shared/appMode'
+import { entityNoLabel, entitySingular } from '../../utils/entityLabels'
 import { todayISO } from '../../utils/format'
 
 interface PartnerFormModalProps {
@@ -64,7 +66,7 @@ export default function PartnerFormModal({
 
   const handleSubmit = async (): Promise<void> => {
     if (!form.partner_no.trim() || !form.full_name.trim()) {
-      setError('Ortak no ve ad soyad zorunludur.')
+      setError(`${entityNoLabel} ve ad soyad zorunludur.`)
       return
     }
 
@@ -103,7 +105,7 @@ export default function PartnerFormModal({
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{isEdit ? 'Ortak Düzenle' : 'Yeni Ortak'}</h3>
+          <h3>{isEdit ? `${entitySingular} Düzenle` : `Yeni ${entitySingular}`}</h3>
           <button type="button" className="btn btn-sm" onClick={onClose}>
             Kapat
           </button>
@@ -112,11 +114,11 @@ export default function PartnerFormModal({
           {error && <div className="alert alert-error">{error}</div>}
           <div className="form-grid">
             <div className="form-group">
-              <label>Ortak No *</label>
+              <label>{entityNoLabel} *</label>
               <input
                 value={form.partner_no}
                 onChange={(e) => updateField('partner_no', e.target.value)}
-                disabled={isEdit}
+                disabled={isEdit && !SIMPLIFIED_UI}
               />
             </div>
             <div className="form-group">

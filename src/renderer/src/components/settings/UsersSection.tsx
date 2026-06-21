@@ -6,7 +6,7 @@ import StatusBadge from '../ui/StatusBadge'
 import { roleLabel } from '../../context/AuthContext'
 import { formatDateTime } from '../../utils/format'
 
-const ROLES: UserRole[] = ['ADMIN', 'STAFF']
+const ROLES: UserRole[] = ['ADMIN', 'STAFF', 'VIEWER']
 
 interface UserFormState {
   full_name: string
@@ -134,8 +134,8 @@ export default function UsersSection(): JSX.Element {
       {message && !showModal && <div className="alert alert-success">{message}</div>}
 
       <DataPanel
-        title="Kullanıcı Yönetimi"
-        subtitle="Sisteme giriş yapacak kullanıcı hesapları"
+        title="Kullanıcılar ve Yetkiler"
+        subtitle="Kullanıcı oluşturma, düzenleme ve yetki yönetimi"
         actions={
           <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
             Yeni Kullanıcı

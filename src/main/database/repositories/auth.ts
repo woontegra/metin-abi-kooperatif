@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs'
 import { getDatabase } from '../index'
 import type {
   AuthUser,
+  ChangeOwnPasswordPayload,
   InitialAdminPayload,
   UserRole
 } from '../../../shared/types'
@@ -138,10 +139,46 @@ export function login(username: string, password: string): AuthUser {
   return user
 }
 
+export function changeOwnPassword(payload: ChangeOwnPasswordPayload): void {
+  const session = requireSession()
+  if (!payload.current_password) {
+    throw new Error('Mevcut şifre zorunludur')
+  }
+  validatePassword(payload.password, payload.password_confirm)
+
+  const db = getDatabase()
+  const row = db
+    .prepare(`SELECT password_hash FROM users WHERE id = ?`)
+    .get(session.id) as { password_hash: string } | undefined
+
+  if (!row || !bcrypt.compareSync(payload.current_password, row.password_hash)) {
+    throw new Error('Mevcut şifre hatalı')
+  }
+
+  const passwordHash = bcrypt.hashSync(payload.password, SALT_ROUNDS)
+  db.prepare(
+    `
+    UPDATE users SET
+      password_hash = @password_hash,
+      updated_at = datetime('now', 'localtime')
+    WHERE id = @id
+  `
+  ).run({ id: session.id, password_hash: passwordHash })
+}
+
 export function logout(): void {
   currentSession = null
 }
 
 export function roleLabel(role: UserRole): string {
-  return role === 'ADMIN' ? 'Yönetici' : 'Personel'
+  switch (role) {
+    case 'ADMIN':
+      return 'Yönetici'
+    case 'STAFF':
+      return 'İşlem Yetkilisi'
+    case 'VIEWER':
+      return 'Sadece Görüntüleme'
+    default:
+      return role
+  }
 }

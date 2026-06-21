@@ -384,7 +384,7 @@ function AccrualSection({
         </div>
       </div>
       <p className="settings-hint">
-        Aktif dönem; üst başlık, dashboard kontrolleri ve tahakkuk/faiz dönem varsayılanlarında
+        Aktif dönem; üst başlık, yönetim paneli kontrolleri ve tahakkuk/faiz dönem varsayılanlarında
         kullanılır.
       </p>
       <div className="settings-form__actions">

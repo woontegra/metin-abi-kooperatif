@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { APP_FULL_NAME, DEVELOPER_CREDIT } from '../../../../shared/branding'
+import { SIMPLIFIED_UI } from '../../../../shared/appMode'
 import { useAuth } from '../../context/AuthContext'
 
 export default function LoginPage(): JSX.Element {
@@ -40,7 +41,7 @@ export default function LoginPage(): JSX.Element {
             program.
           </p>
           <ul className="auth-screen__features">
-            <li>Ortak ve cari yönetimi</li>
+            <li>{SIMPLIFIED_UI ? 'Üye yönetimi ve borç takibi' : 'Ortak ve cari yönetimi'}</li>
             <li>Tahakkuk / tahsilat / faiz işlemleri</li>
             <li>Raporlar ve yedekleme</li>
           </ul>

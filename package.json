@@ -14,6 +14,7 @@
     "test:auto-interest": "node scripts/run-with-electron-node.mjs scripts/test-auto-interest-on-save.ts",
     "test:delete-manual": "node scripts/run-with-electron-node.mjs scripts/test-delete-manual-entry.ts",
     "test:open-debts-list": "node scripts/run-with-electron-node.mjs scripts/test-open-debts-list.ts",
+    "test:member-debt-table": "node scripts/run-with-electron-node.mjs scripts/test-member-debt-table.ts",
     "audit:interest": "node scripts/run-with-electron-node.mjs scripts/audit-interest-links.ts"
   },
   "dependencies": {
@@ -49,6 +50,12 @@
     "directories": {
       "output": "release"
     },
+    "extraResources": [
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      }
+    ],
     "win": {
       "target": [
         "nsis"
